@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Reading Focus",
+    "description": "Reading controls above the DSH session input: process view, folded replies, fold timing, usage detail and body font size, written to the host's real settings. One-click quiet reading keeps only dialogue, input and key actions.",
+    "detail": "docs/DETAIL.md"
+  }
+}

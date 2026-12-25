@@ -1,0 +1,31 @@
+{
+  "name": "dsh-chat-style",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Reading styles for DSH native sessions: nine editorial presets plus free font pairing, line height, tracking, column width and accent, written to host user settings.",
+  "license": "AGPL-3.0-only",
+  "keywords": ["dsh", "deepseek-harness", "plugin", "reading", "typography", "fonts"],
+  "homepage": "https://github.com/Azhu9701/dsh-chat-style#readme",
+  "bugs": "https://github.com/Azhu9701/dsh-chat-style/issues",
+  "repository": { "type": "git", "url": "git+https://github.com/Azhu9701/dsh-chat-style.git" },
+  "author": "azhu9701",
+  "engines": {
+    "dsh": ">=0.4.0-alpha.1 <0.5.0-0"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-ui-chat"]
+    }
+  }
+}
