@@ -1,5 +1,7 @@
 import {installPrediction} from './prediction.js';
 import {openDefaults,registerDefaults} from './defaults.js';
+import {installArchive} from './reading-archive.js';
+import {installContext} from './reading-context.js';
 
 const COMMAND = 'chat-plain';
 const SECTION = 'chat-style:plain';
@@ -54,6 +56,8 @@ const preference = {
 
 export function apply(ctx) {
   installPrediction(ctx);
+  installArchive(ctx);
+  installContext(ctx);
   // Reading styles remain available in clients without a command-capable host.
   ctx.inject(['commands','sessionProjections','systemPrompt','storageDomain'], async scope => {
     let defaults;

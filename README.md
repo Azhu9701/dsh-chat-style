@@ -1,18 +1,34 @@
-# dsh-chat-style
+# 阅读专注 · Reading Focus
 
-Reading styles for [DeepSeek Harness](https://github.com/deepseek-ai) native sessions.
-Preview 15 reading styles and adjust the Chinese and Latin fonts, size,
-line height, tracking, column width, paragraph spacing, paper tint and accent.
+![阅读专注 · 以机器人规格书为例展示中英文排版与数值强调](assets/reading-focus.png)
 
-![Reading panel in DSH, showing the Bookshelf pairing and four new styles](assets/reading-panel.png)
+**长对话里，先看到结论。** 在 DeepSeek Harness 的原生会话里调整中英文排版、折叠已完成的步骤，并让新会话从第一条回复开始「讲人话」。
+
+[中文使用指南](docs/DETAIL.md) · [English](#install) · [npm](https://www.npmjs.com/package/dsh-chat-style) · [聚身之家](https://www.aiman.world/)
+
+## 安装与上手
+
+1. 打开 DSH 的「插件 → 添加插件」，输入 `dsh-chat-style@1.3.0`，确认安装并启用。已在 DSH `0.4.0-alpha.2` 上验证。
+2. 点底栏上下文用量旁的「阅读」。只想换字体，可以直接进「阅读风格」预览。读长文试试「书架」，读参数表试试「技术手册」。
+3. 点「一键开启全部优化」可保存新会话偏好。用 `⌘K` 或 `Ctrl+K` 搜索其他对话，等待时点 ☆ 收藏项目灵感。选装页可以直接跳过。
+
+**只装一个包就能用。** 15 套预设、21 款离线字体、按需加载上下文、会话切换和归档灵感都已内置。装过独立版会优先复用。GenUI、邻座和采了么可按需勾选，统一确认。
+
+**使用前请留意**，一键开启包含 AI 补全。补全会将草稿、近期对话和工具摘要交给所选模型，可能消耗额度。处理敏感内容前，可在「阅读 → 功能设置 → 智能输入预测」中关闭。只调整排版无需开启补全。
+
+## 来自 AIMAN.World · 聚身之家
+
+读到一台机械臂标称负载 `5 kg`，下一步往往是查具体型号、比对同系列产品，再回到厂商资料核对条件。**衢州聚身机器人有限公司**的 [聚身之家](https://www.aiman.world/) 持续整理机器人、企业与零部件的公开资料，保留来源和时间，方便你从一条参数追到原始证据。
+
+[查机器人型号](https://www.aiman.world/robots) · [看产业图谱](https://www.aiman.world/graph) · [通过 API 或 MCP 接入](https://www.aiman.world/developers)
 
 ## Install
 
-From the DSH plugin market, or from npm:
+In DeepSeek Harness, open **Plugins → Add plugin**, enter `dsh-chat-style@1.3.0` and enable it. Tested on DSH `0.4.0-alpha.2`. The core features work with this package alone.
 
-```bash
-npm install dsh-chat-style
-```
+Reading Focus is an open-source project from [AIMAN.World](https://www.aiman.world/en). Explore the robotics database to trace product specifications, manufacturers and components back to their sources.
+
+Choose from 15 styles and adjust Chinese and Latin fonts, size, line height, tracking, column width, paragraph spacing, paper tint and accent.
 
 ## Presets
 
@@ -24,15 +40,19 @@ work details and usage, folds completed steps, and enables plain language in
 this chat and future chats, Chinese project ideas and AI prediction with continuation. This can
 consume model credits. The model and history scope stay as selected.
 
-**Local plugins** reuses the profile's AIMAN context manager, RTK Workbench,
-session switcher, Stack Compass and GenUI. GenUI keeps its own renderer,
-prompt preferences and usage settings. Enable all starts these installed modules
-and checks the RTK compression and rewrite switches. Profile changes affect
-other chats. Switches changed through RTK commands last for the host process.
-Weave engine selection, context analytics and unrelated local plugins stay
-independent. Missing packages require an explicit install. For local bundles,
-enter the matching source directory on the host. The host checks package name
-and version. No script approval or version exemption is granted here.
+**Local plugins** includes AIMAN on-demand context for new agents, a quick
+session switcher (`⌘K` or `Ctrl+K`) and archive ideas. Existing standalone
+plugins take precedence. Enable all also starts installed RTK, Stack Compass
+and GenUI. RTK commands only persist for the host process. The public RTK
+1.3.3 package is skipped on DSH 0.4. Compatible local builds remain usable.
+
+Select optional extensions together and confirm once, or skip the list and
+keep the core features. Nearby and CaiLeMe require an explicit selection.
+No rooms are opened and no rewards are claimed by Reading Focus. GenUI keeps
+its own renderer, prompt and usage settings. The host checks pinned registry
+packages and reports activation per plugin. No source directory is required.
+Profile changes affect other chats. Script approvals and compatibility
+exceptions stay in the host manager. Weave and context analytics are separate.
 
 For individual changes, open **Reading style**, choose a preset, check the
 bilingual sample and select **Apply to chat**. The initial pairing is **Bookshelf**.
@@ -104,6 +124,8 @@ the latest archive and up to two random older issues from Stack Compass on
 the same origin. Suggestions start after ten seconds. The device remembers
 up to 256 displayed projects and deprioritizes recent wording. It sends no
 conversation data. Stack Compass may retrieve and translate public listings.
+Without Stack Compass the host reads public bonfy/github-trending archives
+anonymously from GitHub. It can also fill missing older issues by date.
 Built-in ideas remain available offline. Ideas appear beside the active chat
 timer, pause on hover and focus, and respect reduced motion. Star a project to
 keep the idea in the reading panel across chats on this device. This saves a
@@ -150,7 +172,7 @@ See [docs/DETAIL.md](docs/DETAIL.md) for the full mechanism.
 
 ## License
 
-AGPL-3.0-only for the plugin. Font files carry their respective [OFL 1.1 notices](licenses/).
+[AGPL-3.0-only](LICENSE) for the plugin. Font files carry their respective [OFL 1.1 notices](licenses/).
 Adobe's unmodified CN variable WOFF2 files and respective notices come from
 [Source Han Sans 2.005](https://github.com/adobe-fonts/source-han-sans/tree/a4f7cf94edfb9d7ffbdfc4841de276358bd7e0f2/Variable/WOFF2/TTF/Subset) and
 [Source Han Serif 2.003](https://github.com/adobe-fonts/source-han-serif/tree/7889f11bf31170b5d092a083b357c8c8130f89e0/Variable/WOFF2/TTF/Subset).

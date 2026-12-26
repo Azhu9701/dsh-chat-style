@@ -11,7 +11,8 @@ window.__ModuleLoader__.load({
     function bookmark(item) {
       if (!validRepo(item?.repo) || typeof item.text!=='string' || !item.text.trim()) return null;
       const saved={repo:item.repo,text:item.text.slice(0,300)};
-      if (typeof item.date==='string' && /^\d{4}-\d\d-\d\d$/.test(item.date)) saved.date=item.date;
+      if (validDate(item.date)) saved.date=item.date;
+      if (saved.date && item.builtin===true) saved.builtin=true;
       if (typeof item.label==='string') saved.label=item.label.slice(0,40);
       return saved;
     }
@@ -123,13 +124,24 @@ window.__ModuleLoader__.load({
       [/手机|mobile|android/i,'手机操作','如果在手机上只留一个按钮，你会把哪件事交给它？'],
       [/代码审查|code.review/i,'检查代码','如果把问题标在改动的那一行，能省几次来回确认？'],
       [/演示|demo\b/i,'复现演示','能不能把一次成功演示变成同事也能重现的三个步骤？'],
-      [/界面|\bui\b|设计|design/i,'界面设计','把最常用的动作放到手边，能让新用户少找一次菜单吗？'],
+      [/字体|\bfonts?\b|typograph/i,'字体','把容易混淆的 0 和 O 并排放，换哪种字体最容易分清？'],
+      [/界面|\bui\b|设计|\bdesign\b/i,'界面设计','把最常用的动作放到手边，能让新用户少找一次菜单吗？'],
       [/沙盒|sandbox/i,'安全试跑','先让新功能在副本里试跑，看完结果再决定是否应用。'],
       [/语音|audio|voice/i,'语音交互','如果只说一句话就能查询，屏幕上还需要显示什么？'],
       [/评估|评测|evaluation|mlflow/i,'比较效果','同一道问题交给两个版本，遮住名字后，你会选哪份回答？'],
-      [/图纸|建模|cad|3d/i,'三维建模','如果只显示这次改动的零件，谁能最快发现装配冲突？'],
-      [/检索|search|retrieval/i,'查找资料','如果每条结论都能跳到原文那一行，核对能快多少？'],
-      [/机器人|robotics/i,'机器人','能不能把失败动作慢放，找出第一次偏离轨迹的瞬间？'],
+      [/图纸|建模|\bcad\b|\b3d\b/i,'三维建模','如果只显示这次改动的零件，谁能最快发现装配冲突？'],
+      [/检索|\bsearch\b|retrieval/i,'查找资料','如果每条结论都能跳到原文那一行，核对能快多少？'],
+      [/机器人|\brobot(?:s|ics)?\b/i,'机器人','能不能把失败动作慢放，找出第一次偏离轨迹的瞬间？'],
+      [/\b(?:cli|terminal|command.line|shell)\b|命令行/i,'命令行','把每天反复敲的三条命令合成一条，出错时能看出停在哪一步吗？'],
+      [/\b(?:test(?:ing|s)?|debug|debugging)\b|测试|调试/i,'测试','把上次出错的输入做成一个小测试，新版本能通过吗？'],
+      [/\b(?:db|sql|database|databases|analytics|csv)\b|数据库/i,'数据分析','给同一张表加十倍数据，哪条查询会先慢下来？'],
+      [/\b(?:monitoring|logging|logs|tracing)\b|监控|日志/i,'运行监控','挑一次慢请求，能从日志里看出时间花在哪一步吗？'],
+      [/\b(?:agents?|llms?|chatbots?|assistants?)\b|智能体/i,'智能助手','给助手一条缺少条件的任务，它会先问清楚哪一点？'],
+      [/\b(?:video|image|images|photo|graphics)\b|视频|图片/i,'图像处理','把同一张图缩到手机大小，哪些细节最先看不清？'],
+      [/\b(?:docs|documentation|markdown|notes)\b|文档/i,'阅读文档','让第一次使用的人只看一页说明，能独立做出第一个样例吗？'],
+      [/\b(?:automation|automate|workflow|workflows)\b|自动化/i,'自动化','从中间断开一次，重试时能跳过已经完成的步骤吗？'],
+      [/\b(?:api|sdk|apis)\b|接口/i,'接口','试着省掉一个必填参数，报错能直接告诉你怎么改吗？'],
+      [/\b(?:tutorials?|awesome|collection|examples?)\b|教程/i,'学习','挑一个最小示例，只改一个参数，结果和预想的一样吗？'],
     ];
     const seenKey=key+':seen', historyLimit=256;
     let memoryOnly;
@@ -160,7 +172,7 @@ window.__ModuleLoader__.load({
     function validDate(value) {
       if (typeof value!=='string' || !/^\d{4}-\d\d-\d\d$/.test(value)) return false;
       const date=new Date(value);
-      return Number.isFinite(+date) && date.toISOString().slice(0,10)===value;
+      return value>='2015-08-18' && +date<=+new Date() && date.toISOString().slice(0,10)===value;
     }
     const prompts=[
       s=>`读到「${s}」，你会用哪个实际任务试试它？`,
@@ -169,21 +181,30 @@ window.__ModuleLoader__.load({
       s=>`想想上次遇到的难题，「${s}」能派上用场吗？`,
       s=>`「${s}」最值得拿来和哪个现有工具比较？`,
     ];
-    function projects(issue) {
+    const experiments=[
+      '用你熟悉的一份样本跑一次，和手工结果比，差别在哪？',
+      '照着项目说明试一遍，哪一步最值得补一张图？',
+      '把输入换成空文件，提示能让人知道下一步怎么做吗？',
+      '拿上周最费时的工作试一遍，能省下几分钟？',
+      '让同事只看示例，能在十分钟内复现你的结果吗？',
+      '和手头的工具各做一次同样的任务，哪一步最省事？',
+    ];
+    function projects(issue,builtin=false) {
       const date=issue?.date,items=[];
       if (!validDate(date) || !Array.isArray(issue.items)) return items;
       for (const entry of issue.items.slice(0,800)) {
         const repo=entry?.repo;
         if (!validRepo(repo)) continue;
-        const summary=[entry.descriptionZh,entry.description].find(v=>typeof v==='string' && v.trim())?.slice(0,300).replace(/\s+/g,' ').trim() || '';
+        const summary=[entry.descriptionZh,entry.description].find(v=>typeof v==='string' && v.trim())?.slice(0,300)
+          .replace(/[\p{Cc}\p{Cf}\s]+/gu,' ').trim() || '';
         const context=repo+' '+summary;
         const topic=topics.find(([re])=>re.test(context));
-        const angle=angles.find(([re])=>re.test(context));
+        const angle=angles.find(([re])=>re.test(summary || repo.split('/')[1]));
         if (!angle && !summary) continue;
-        const chars=Array.from(summary);
-        const excerpt=chars.length>48 ? chars.slice(0,47).join('')+'…' : summary;
-        const text=angle?.[2] || prompts[textId(excerpt).length%prompts.length](excerpt);
-        items.push({repo,date,topic,text,label:angle?.[1] || '试一试',summary});
+        const excerpt=summary.match(/[\p{Script=Han}][^。！？；，\n]{1,21}/u)?.[0];
+        const text=angle?.[2] || (excerpt ? prompts[textId(excerpt).length%prompts.length](excerpt)
+          : experiments[textId(summary).length%experiments.length]);
+        items.push({repo,date,topic,text,label:angle?.[1] || '试一试',summary,builtin});
       }
       return items;
     }
@@ -205,44 +226,76 @@ window.__ModuleLoader__.load({
       return ranked.map(x=>x.item);
     }
     function suggestions(issue,title='') {
-      const items=(Array.isArray(issue)?issue:[issue]).flatMap(projects);
+      const items=(Array.isArray(issue)?issue:[issue]).flatMap(x=>projects(x));
       return mergeQueue([],rank(items,title));
     }
 
     // Compass 1.8 returns one issue in `today` and only dates in `history`.
     let pool=[],cache,expires=0;
-    async function archive(date) {
+    const compass='/project-ops/trending?period=archive',embedded='/chat-style/archive';
+    async function archive(url) {
       try {
-        const url='/project-ops/trending?period=archive'+(date?'&date='+date:'');
         const response=await fetch(url,{
           credentials:'same-origin',mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer',
-          signal:AbortSignal.timeout(25000),
+          cache:'no-store',signal:AbortSignal.timeout(25000),
         });
-        if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return null;
-        const data=await response.json();
-        if (date && data?.today?.date!==date) return null;
-        return data;
-      } catch {return null;}
+        const limit=2*1024*1024;
+        if (!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type')||'') ||
+            Number(response.headers.get('content-length'))>limit) {
+          await response.body?.cancel();
+          return {status:response.status};
+        }
+        const decoder=new TextDecoder(),reader=response.body.getReader();
+        let body='',size=0;
+        while (true) {
+          const {done,value}=await reader.read();
+          if (done) break;
+          size+=value.byteLength;
+          if (size>limit) {await reader.cancel();return {};}
+          body+=decoder.decode(value,{stream:true});
+        }
+        return {status:response.status,data:JSON.parse(body+decoder.decode())};
+      } catch {return {};}
     }
     async function loadPool() {
-      const index=await archive();
-      if (!index) return null;
+      pool=[];
+      const {status,data:index}=await archive(compass);
       const byRepo=new Map();
       let first=null;
-      function include(issue) {
-        const items=projects(issue);
+      function include(issue,builtin=false) {
+        const items=projects(issue,builtin);
         if (!items.length) return;
         first??=issue;
         // A repo can occur in both the overall list and language-specific lists.
         for (const item of items) if (!byRepo.has(repoId(item))) byRepo.set(repoId(item),item);
         pool=[...byRepo.values()];
       }
+      async function supplement(missing=[]) {
+        const query=missing.length?'?date='+missing.join('&date='):'';
+        const {data}=await archive(embedded+query);
+        if (Array.isArray(data?.issues)) for (const issue of data.issues.slice(0,3)) {
+          if (!missing.length || missing.includes(issue?.date)) include(issue,true);
+        }
+        return first;
+      }
+      // DSH serves 404 for unregistered paths. An auth denial, timeout or
+      // corrupt response is not evidence that Compass is absent.
+      if (status===404) return supplement();
+      if (!index) return null;
       include(index.today);
-      const history=Array.isArray(index.history)?index.history:[];
+      const history=Array.isArray(index.history)?index.history.slice(0,12000):[];
       const dates=new Set(history.map(x=>x?.date).filter(validDate));
       dates.delete(index.today?.date);
-      await Promise.all(shuffle([...dates]).slice(0,2).map(async date=>include((await archive(date))?.today)));
-      return first;
+      const missing=[];
+      let denied=false;
+      await Promise.all(shuffle([...dates]).slice(0,2).map(async date=>{
+        const {data,status}=await archive(compass+'&date='+date);
+        const empty=data?.today?.date===date && Array.isArray(data.today.items) && !data.today.items.length;
+        if (status===404 || status===502 || empty) missing.push(date);
+        else if (status===401 || status===403) denied=true;
+        else if (data?.today?.date===date) include(data.today);
+      }));
+      return !denied && missing.length?supplement(missing):first;
     }
     function report() {
       if (cache && Date.now()<expires) return cache;
@@ -263,6 +316,7 @@ window.__ModuleLoader__.load({
       .dcs-saved a{flex:1;text-decoration:none;overflow-wrap:anywhere;color:var(--ink)}.dcs-saved small{display:block;color:var(--muted);font-size:12px}
       .dcs-saved button{flex:none;font-size:12px}.dcs-saved p{margin:4px 0 10px;color:var(--muted)}
     `;
+    const source=item=>(item.builtin?'GitHub 归档':'技术罗盘')+' · '+item.date;
     function Saved({expanded=false}={}) {
       const {items,error}=useSyncExternalStore(subscribe,getSaved);
       return h(expanded?'div':'details',{className:'dcs-saved'},!expanded && h('summary',null,`灵感收藏 · ${items.length}`),
@@ -270,7 +324,7 @@ window.__ModuleLoader__.load({
         !items.length && !error && h('p',null,'看到感兴趣的项目，点提示旁的 ☆，就能在这里找回。'),
         items.map(item=>h('div',{key:repoId(item),className:'entry'},
           h('a',{...projectLink(item)},h('strong',null,item.repo+' ↗'),h('small',null,item.text),
-            h('small',null,item.date ? `技术罗盘 · ${item.date}` : '精选项目')),
+            h('small',null,item.date ? source(item) : '精选项目')),
           h('button',{type:'button','aria-label':'取消收藏 '+item.repo,onClick:()=>save(item,false)},'取消收藏'))));
     }
     // Only the transient timer area belonging to this dock can host an idea.
@@ -331,7 +385,7 @@ window.__ModuleLoader__.load({
       return h('div',{className:'dcs-inline',role:'group','aria-label':'等待时的灵感',onMouseEnter:()=>setHover(true),onMouseLeave:()=>setHover(false),
         onFocus:()=>setFocus(true),onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false);}},
         h('style',null,css),
-        h('a',{...projectLink(item),title:[item.date&&'技术罗盘 · '+item.date,item.repo,item.summary,item.text].filter(Boolean).join('\n')},
+        h('a',{...projectLink(item),title:[item.date&&source(item),item.repo,item.summary,item.text].filter(Boolean).join('\n')},
           h('span',null,item.repo.split('/')[1]+'　'),item.text),
         error && h('span',{role:'status'},error),
         h('button',{type:'button','aria-pressed':starred,'aria-label':(starred?'取消收藏 ':'收藏项目 ')+item.repo,

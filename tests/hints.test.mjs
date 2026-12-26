@@ -7,7 +7,7 @@ function load(options={}) {
   const script=readFileSync(new URL('../client.hints.js',import.meta.url),'utf8');
   let registration;
   const window={__ModuleLoader__:{load:r=>{registration=r;}},matchMedia:()=>({matches:!!options.reduce}),...options.events};
-  runInNewContext(script,{window,AbortSignal,...options});
+  runInNewContext(script,{window,AbortSignal,TextDecoder,...options});
   assert.equal(registration.id,'dsh-chat-style');
   assert.equal(registration.chunk,'client.hints.js');
   return registration.factory(name=>name==='react-dom'?{createPortal:(child,target)=>({child,target})}:options.React||{});
@@ -325,4 +325,72 @@ test('bounded history drops the oldest project and leaves saved ideas and prefer
   assert.equal(history.length,256);assert.equal(history[0].repo,'freecad/freecad');
   assert.equal(history.at(-1).repo,'test/item254');
   assert.equal(data.get(key),'on');assert.equal(data.get(key+':saved'),'[]');
+});
+
+const embedded='/chat-style/archive';
+const project=(date,repo='org/flow',description='Automate workflows across multiple services')=>
+  ({date,items:[{repo,description}]});
+test('a missing Compass route requests one built-in batch and presents only project and Chinese prompt inline',async()=>{
+  const {data,options}=browser(),calls=[];
+  const original=project('2018-01-01');
+  const ui=carousel({...options,fetch:async(url,opts)=>{
+    calls.push(url);
+    assert.equal(opts.credentials,'same-origin');assert.equal(opts.referrerPolicy,'no-referrer');
+    assert.equal(opts.body,undefined);assert.equal(opts.headers,undefined);
+    return url===archive?new Response(null,{status:404}):Response.json({issues:[original]});
+  }},'secret-title');
+  await Promise.all([ui.report(),ui.report()]);
+  const view=ui.start(),link=view.children[1];
+  assert.equal(href(view),'https://github.com/org/flow');
+  assert.equal(link.children[0].children[0].trim(),'flow');
+  assert.match(link.children[1],/重试/);assert.doesNotMatch(JSON.stringify(link.children),/自动化|归档|2018|workflow|技术罗盘/);
+  assert.match(link.props.title,/GitHub 归档 · 2018-01-01/);assert.match(link.props.title,/Automate workflows/);
+  view.children[3].props.onClick();assert.equal(ui.getSaved().items[0].builtin,true);
+  assert.deepEqual(calls,[archive,embedded]);assert.doesNotMatch([...data.values()].join(''),/secret-title/);ui.stop();
+});
+test('a dated empty issue, 404 or 502 supplements only that issue after standalone responses with exact date matching',async()=>{
+  const old='2019-08-05',missing='2020-03-04';
+  for (const status of [200,404,502]) {
+    const calls=[];
+    const ui=carousel({...browser().options,Math:random(0.99),fetch:async url=>{
+      calls.push(url);
+      if(url===archive)return Response.json({today:project(issue.date,'main/new','CLI'),history:[{date:old},{date:missing}]});
+      if(url.startsWith(embedded))return Response.json({issues:[project(old,'invalid/wrong','robot'),project(missing,'ok/old','robot')]});
+      if(url.endsWith(missing))return status===200?Response.json({today:{date:missing,items:[]}}):new Response(null,{status});
+      return Response.json({today:project(old,'main/old','mobile')});
+    }},'机器人');
+    await ui.report();
+    assert.deepEqual(calls,[archive,archive+'&date='+old,archive+'&date='+missing,embedded+'?date='+missing]);
+    assert.match(href(ui.start()),/ok\/old$/);
+    const urls=[href(ui.advance()),href(ui.advance())].sort();
+    assert.deepEqual(urls,['https://github.com/main/new','https://github.com/main/old']);ui.stop();
+  }
+});
+test('dated gaps are batched and any denial prevents a second provider request',async()=>{
+  for(const code of [401,403,502]) {
+    const calls=[];
+    const {report}=load({Math:random(0.99),fetch:async url=>{
+      calls.push(url);
+      if(url===archive)return Response.json({today:issue,history:[{date:'2019-01-01'},{date:'2019-01-02'}]});
+      if(url.startsWith(embedded))return Response.json({issues:[]});
+      return new Response(null,{status:url.endsWith('01')?404:code});
+    }});
+    assert.equal((await report()).date,issue.date);
+    assert.deepEqual(calls.slice(3),code===502?[embedded+'?date=2019-01-01&date=2019-01-02']:[]);
+  }
+});
+test('Compass errors and oversized data do not trigger a second provider or bypass local fallback',async()=>{
+  for (const make of [()=>new Response(null,{status:403}),()=>new Response(null,{status:502}),
+    ()=>Response.json({today:issue},{headers:{'content-length':'99999999'}}),
+    ()=>Response.json({today:issue,pad:'x'.repeat(2*1024*1024)})]) {
+    const calls=[];
+    const ui=carousel({...browser().options,fetch:async url=>{calls.push(url);return make();}});
+    assert.equal(await ui.report(),null);assert.match(href(ui.start()),/FreeCAD$/);assert.deepEqual(calls,[archive]);ui.stop();
+  }
+});
+test('short or English descriptions keep their detail in the tooltip and use a compact Chinese experiment',()=>{
+  for(const [desc,re] of [['The Inter UI font family',/字体/],['CLI',/命令/],['A delightful utility for everyday tasks',/\p{Script=Han}/u]]) {
+    const item=load().suggestions(project('2019-01-01','example/tool',desc))[0];
+    assert.equal(item.summary,desc);assert.match(item.text,re);assert.ok(item.text.length<40);assert.ok(!item.text.includes(desc));
+  }
 });

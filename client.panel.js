@@ -5,17 +5,19 @@ window.__ModuleLoader__.load({
     const {createPortal}=require('react-dom');
     const copy={
       zh:{enableAll:'一键开启全部优化',allOn:'全部优化已开启',features:'功能设置',savedIdeas:'灵感收藏',back:'返回',
-        included:'新会话沿用排版、精简过程、讲人话、灵感和 AI 补全。同步开启已装的 Token 优化、会话切换、技术罗盘和 GenUI。',
-        defaultOn:'新会话讲人话 · 开',defaultOff:'新会话讲人话 · 关',pluginHint:'Token 优化 · GenUI',restart:'重启 DSH 后生效',
+        included:'新会话沿用排版、精简过程和讲人话。开启灵感、AI 补全、上下文优化、快速切换及已装的 RTK、技术罗盘和 GenUI。',
+        select:'选装扩展',coreOn:'核心优化已开启',available:'选装扩展',skipped:'不兼容，已跳过',progress:'查看安装进度',results:'查看安装结果',
+        defaultOn:'新会话讲人话 · 开',defaultOff:'新会话讲人话 · 关',pluginHint:'GenUI · 邻座 · 采了么',restart:'重启 DSH 后生效',
         plugins:'本地插件',defaultPlain:'新会话默认讲人话',here:'当前会话',
         usage:'补全会把草稿、近期对话和工具摘要交给所选模型，可能消耗额度。',
         failed:'未能确认',again:'请重试',prediction:'AI 补全',ideas:'灵感提示',sync:'等待会话同步…',
         styleHost:'排版与过程精简',onlyHere:'仅本会话',checking:'正在检查…',pausedLabel:'已暂停',
       },
       en:{enableAll:'Enable all optimizations',allOn:'All optimizations enabled',features:'Features',savedIdeas:'Saved ideas',back:'Back',
-        included:'Reading, compact steps, plain language and AI completion carry over to new chats. Includes installed token tools, session switcher, Stack Compass and GenUI.',
+        included:'Keep reading preferences in new chats. Enable ideas, AI completion, context tools, quick switching and installed RTK, Stack Compass and GenUI.',
+        select:'Choose extensions',coreOn:'Core features enabled',available:'Choose extensions',skipped:'Skipped as incompatible',progress:'Installation progress',results:'Installation results',
         plugins:'Local plugins',defaultPlain:'Plain language in new chats',here:'Current chat',
-        defaultOn:'New chats · Plain',defaultOff:'New chats · Standard',pluginHint:'Token savings · GenUI',restart:'Restart DSH to apply',
+        defaultOn:'New chats · Plain',defaultOff:'New chats · Standard',pluginHint:'GenUI · Nearby · CaiLeMe',restart:'Restart DSH to apply',
         usage:'The selected model receives your draft, recent chat and tool summaries. Usage may incur charges.',
         failed:'Could not confirm',again:'Try again',prediction:'AI completion',ideas:'Ideas',sync:'Waiting for chat sync…',
         styleHost:'Reading and compact steps',onlyHere:'This chat only',checking:'Checking…',pausedLabel:'Paused',
@@ -33,7 +35,7 @@ window.__ModuleLoader__.load({
     const css=`
       .dcs.dcs-popup{position:fixed;z-index:1100;width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;align-items:stretch;display:block;box-sizing:border-box;padding:6px;border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-specific-menu,var(--paper));backdrop-filter:var(--dsw-menu-backdrop-filter);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent,0 3px 18px var(--line));outline:0;scroll-padding-block:44px}
       .dcs-popup[data-page=preset]{width:min(442px,calc(100vw - 24px))}
-      .dcs-popup[data-page=features],.dcs-popup[data-page=savedIdeas],.dcs-popup[data-page=plugins]{width:min(380px,calc(100vw - 24px))}
+      .dcs-popup[data-page=features],.dcs-popup[data-page=savedIdeas],.dcs-popup[data-page=plugins],.dcs-popup[data-page=select]{width:min(380px,calc(100vw - 24px))}
       .dcs-popup .entry-button{width:100%;display:flex;align-items:center;gap:10px;text-align:start;background:transparent;border:0;min-height:34px;border-radius:var(--dsw-radius-sm,6px);padding:7px 10px}
       .dcs-popup .entry-button svg{flex:none}.dcs-popup .entry-button .end{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
       .dcs-popup .all{font-weight:600;min-height:38px;font-size:14px}.dcs-popup .all svg{color:var(--dsw-alias-link,currentColor)}
@@ -162,6 +164,8 @@ window.__ModuleLoader__.load({
         const ai=prediction||unavailable,feed=ideas||unavailable;
         const aiOn=useSyncExternalStore(ai.subscribe,ai.active),ideasOn=useSyncExternalStore(feed.subscribe,feed.saved||feed.active);
         const restart=extensions?.items.filter(x=>x.auto&&x.status==='restart')||[];
+        const skipped=extensions?.items.filter(x=>x.auto&&x.status==='incompatible')||[];
+        const hasOffers=suite?.offers(extensions).length>0;
         const unresolved=errors.filter(key=>{
           if(key==='defaultPlain')return true;
           if(key==='plugins')return !extensions?.known;
@@ -197,6 +201,7 @@ window.__ModuleLoader__.load({
             const failed=all?await enableAll(store,plain,ideas,prediction,suite):await setPlain(plain,!plain.enabled)?[]:['plain'];
             if(all&&!suite)failed.push('plugins');
             if(all)setCompact(!failed.includes('styleHost'));
+            if(all&&suite?.offers(suite.get()).length)setPage('select');
             if(!failed.includes('plain')&&(!all||!plain.enabled))setPending(all||!plain.enabled);
             setErrors(failed);
           } catch {setErrors(['retry']);}finally{setBusy(false);}
@@ -205,7 +210,9 @@ window.__ModuleLoader__.load({
           icon(name),t(name),h('span',{className:'end'},label,icon('next')));
         const home=h('div',null,
           h('button',{type:'button',className:'entry-button all',disabled:disabled||!ready||complete||checking,onClick:()=>run(true),
-            'aria-describedby':id+'-notice'},icon(complete?'done':'enable'),h('span',{role:'status'},t(disabled?'saving':!ready?'sync':checking?'checking':complete?'allOn':'enableAll'))),
+            'aria-describedby':id+'-notice'},icon(complete?'done':'enable'),h('span',{role:'status'},t(disabled?'saving':!ready?'sync':checking?'checking':complete?(hasOffers||skipped.length?'coreOn':'allOn'):'enableAll'))),
+          (extensions?.batch||complete&&hasOffers)&&h('button',{className:'entry-button',type:'button',onClick:()=>setPage('select')},icon('plugins'),t(extensions.batch?(extensions.busy?'progress':'results'):'available'),icon('next')),
+          skipped.length>0&&h('div',{className:'intro'},skipped.map(x=>x[language==='zh'?'zh':'en']).join(' / '),' · ',t('skipped')),
           h('p',{className:'intro',id:id+'-notice'},t('included'),h('span',null,t('usage'))),
           h('div',{className:'pages'},row('preset',t(active.paused?'pausedLabel':active.id)),
             row('features',typeof extensions?.plain==='boolean'&&t(extensions.plain?'defaultOn':'defaultOff')),suite&&row('plugins',t('pluginHint')),language==='zh'&&row('savedIdeas')));
@@ -227,7 +234,8 @@ window.__ModuleLoader__.load({
           restart.length>0&&h('div',{role:'status',className:'notice'},restart.map(x=>suite.name(x.key,language)).join(' / ')+' · '+t('restart')),
           unresolved.length>0&&h('div',{role:'alert',className:'notice'},t('failed')+' · '+unresolved.map(key=>suite?.name(key,language)||t(key)).join(' / ')+' · '+t('again')),
           page==='home'?home:h('div',{className:'sub'},page==='preset'?h(Style,{t,store,active,dark}):
-            page==='plugins'?h(suite.Plugins,{snapshot:extensions,language,close,plain}):
+            page==='select'?h(suite.Selection,{snapshot:extensions,language,back:()=>setPage('home')}):
+            page==='plugins'?h(suite.Plugins,{snapshot:extensions,language,close,plain,choose:()=>setPage('select')}):
             page==='features'?features():Hints&&h(Hints,{locale,open:true,view:'saved'}))),button.ownerDocument.body);
       }
       return {Panel};

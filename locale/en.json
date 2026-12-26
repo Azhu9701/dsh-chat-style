@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Reading Focus",
-    "description": "Open Read beside the context meter and select Enable all optimizations for reading styles, compact steps, plain language in this chat and AI completion. Completion may use model credits. Choose from 15 presets and customize fonts. Host settings persist after disabling the plugin.",
+    "description": "Open Read for reading styles, compact steps, plain language in new chats, archive ideas, context tools, quick switching and AI completion. Completion may use model credits. GenUI, Nearby and CaiLeMe are optional. Host settings persist after disabling the plugin.",
     "detail": "docs/DETAIL.md"
   }
 }

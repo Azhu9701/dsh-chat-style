@@ -57,7 +57,7 @@ window.__ModuleLoader__.load({
     const copy = {
       zh: {
         title: '阅读专注', open: '展开阅读面板', close: '收起阅读面板', read: '阅读', preset: '阅读风格',
-        plain: '讲人话', plainHint: '仅本会话 · 先说结论，表达通俗易懂', plainError: '未确认开关状态，请用 /chat-plain status 查询。', plainUnavailable: '会话尚未同步，请确认已加载阅读专注 1.2.0。', plainOn:'讲人话已开启', plainOff:'讲人话已关闭',
+        plain: '讲人话', plainHint: '仅本会话 · 先说结论，表达通俗易懂', plainError: '未确认开关状态，请用 /chat-plain status 查询。', plainUnavailable: '会话尚未同步，请确认阅读专注已启用。', plainOn:'讲人话已开启', plainOff:'讲人话已关闭',
         bookshelf: '书架', hanSans:'思源黑体', hanSerif:'思源宋体', essay: '长文精读', technical: '技术手册', clear: '大字易读', feature: '人文特写',
         library: '图书馆', magazine: '杂志', newspaper: '报纸', editorial: '编辑部', classical: '古典', modern: '现代极简', hand: '手写', vintage: '复古纸张',
         sampleTitle: '响应速度', sample: '更新到 v1.2 后，打开《使用手册》、搜索“常见问题”都更快了。', example: '平均延迟从 ', to: ' 降至 ', stop: '。',
@@ -71,7 +71,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'Reading focus', open: 'Open reading panel', close: 'Close reading panel', read: 'Read', preset: 'Reading style',
-        plain: 'Plain language', plainHint: 'This chat only · lead with the answer and explain jargon', plainError: 'Could not confirm. Check /chat-plain status.', plainUnavailable: 'Session not synced. Check that Reading Focus 1.2.0 is loaded.', plainOn:'Plain language on', plainOff:'Plain language off',
+        plain: 'Plain language', plainHint: 'This chat only · lead with the answer and explain jargon', plainError: 'Could not confirm. Check /chat-plain status.', plainUnavailable: 'Session not synced. Check that Reading Focus is enabled.', plainOn:'Plain language on', plainOff:'Plain language off',
         bookshelf: 'Bookshelf', hanSans:'Source Han Sans', hanSerif:'Source Han Serif', essay: 'Long read', technical: 'Technical manual', clear: 'Large print', feature: 'Feature story',
         library: 'Library', magazine: 'Magazine', newspaper: 'Newspaper', editorial: 'Editorial', classical: 'Classical', modern: 'Modern minimal', hand: 'Handwritten', vintage: 'Vintage paper',
         sampleTitle: 'Response time', sample: '更新到 v1.2 后，打开《使用手册》、搜索“常见问题”都更快了。', example: 'Average latency dropped from ', to: ' to ', stop: '.',
@@ -457,14 +457,13 @@ window.__ModuleLoader__.load({
           try {return await require.async('./client.'+name+'.js');}
           catch(error){console.warn('Reading extension unavailable',name,error);return {};}
         };
-        // DSH uses this entry's revision to invalidate cached chunks, including hints.
-        const extra=Promise.all(['panel','hints','composer','sidebar','model','caret','overlay','suite'].map(load)).then(([panel,hints,composer,sidebar,model,caret,overlay,plugins])=>{
-          const suite=plugins.create?.(ctx);
+        const extra=Promise.all(['panel','hints','composer','sidebar','model','caret','overlay','suite','switcher'].map(load)).then(([panel,hints,composer,sidebar,model,caret,overlay,plugins,quick])=>{
+          const switcher=quick.create?.(ctx),suite=plugins.create?.(ctx,switcher);
           const Overlay=caret.consumeStream && model.getPredictionRoute && overlay.create?.(caret,model.getPredictionRoute);
           return {
             ...panel.create?.({presets,zh,latin,tones,bounds,accents,ColorEditor,Preview,ideas:hints.ideas,prediction:composer.prediction,suite}),Hints:hints.Hints,
             Settings:Overlay && composer.Settings && (props=>h(composer.Settings,{...props,model})),modeLabel:composer.modeLabel,
-            mounts:[()=>panel.copy && locale.register('chat-style-menu',panel.copy),()=>hints.install?.(locale),()=>suite?.dispose,()=>suite?.mount(),
+            mounts:[()=>panel.copy && locale.register('chat-style-menu',panel.copy),()=>hints.install?.(locale),()=>switcher?.mount(),()=>suite?.dispose,()=>suite?.mount(),
               ()=>ctx.inject(['uiWorkspace','contextMenus','uiSession:sessionStatus','layout'],scope=>{
                 scope.effect(()=>sidebar.install?.(scope));
               }),
