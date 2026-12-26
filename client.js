@@ -52,6 +52,7 @@ window.__ModuleLoader__.load({
     const copy = {
       zh: {
         title: '阅读专注', open: '展开阅读面板', close: '收起阅读面板', read: '阅读', preset: '阅读风格',
+        plain: '讲人话', plainHint: '仅本会话 · 下次回复先说结论，少用术语', plainError: '未确认开关状态，请用 /chat-plain status 查询。', plainUnavailable: '会话尚未同步，请确认已加载阅读专注 1.2.0。', plainOn:'讲人话已开启', plainOff:'讲人话已关闭',
         bookshelf: '书架', essay: '长文精读', technical: '技术手册', clear: '大字易读', feature: '人文特写',
         library: '图书馆', magazine: '杂志', newspaper: '报纸', editorial: '编辑部', classical: '古典', modern: '现代极简', hand: '手写', vintage: '复古纸张',
         sample: '沿着江岸走，远处的灯一盏盏亮起。', example: '版本 v1.2 的延迟从 86 ms 降至 42 ms。',
@@ -63,6 +64,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'Reading focus', open: 'Open reading panel', close: 'Close reading panel', read: 'Read', preset: 'Reading style',
+        plain: 'Plain language', plainHint: 'This chat only · lead with the answer and explain jargon', plainError: 'Could not confirm. Check /chat-plain status.', plainUnavailable: 'Session not synced. Check that Reading Focus 1.2.0 is loaded.', plainOn:'Plain language on', plainOff:'Plain language off',
         bookshelf: 'Bookshelf', essay: 'Long read', technical: 'Technical manual', clear: 'Large print', feature: 'Feature story',
         library: 'Library', magazine: 'Magazine', newspaper: 'Newspaper', editorial: 'Editorial', classical: 'Classical', modern: 'Modern minimal', hand: 'Handwritten', vintage: 'Vintage paper',
         sample: 'Along the river, lights came on one by one.', example: '中文混排 · v1.2 reduced latency from 86 ms to 42 ms.',
@@ -269,7 +271,29 @@ window.__ModuleLoader__.load({
         h('div', { className:'measure', 'aria-hidden':true }, h('span', { style:{width:`${c.width / bounds.width[1] * 100}%`,background:c.accent} })),
         h('div', { className: 'spec' }, `${zh[c.zh][0]} + ${latin[c.latin][0]} · ${c.size}px / ${c.lh} · ${c.track}em · ${t('width')} ${c.width}px`, status === 'fallback' && h('div', {role:'status'}, t('fallback'))));
     }
-    function Panel({ t, store, active, close }) {
+    function PlainToggle({t,execute,sessionId,enabled}) {
+      const [pending,setPending] = useState(null);
+      const [error,setError] = useState(false);
+      const ready = typeof enabled === 'boolean' && !!sessionId;
+      useEffect(() => {
+        if (pending === null) return;
+        if (pending === enabled) { setPending(null); setError(false); return; }
+        const timer = setTimeout(() => { setError(true); setPending(null); }, 6000);
+        return () => clearTimeout(timer);
+      }, [pending,enabled]);
+      async function toggle() {
+        if (!ready || pending !== null) return;
+        setPending(!enabled); setError(false);
+        try {
+          const response = await execute(sessionId, enabled ? '/chat-plain off' : '/chat-plain on');
+          if (!response?.ok || response.value?.result?.kind !== 'success') throw Error('command');
+        } catch { setPending(null); setError(true); }
+      }
+      return h('label',{className:'check'},
+        h('input',{type:'checkbox',role:'switch',checked:enabled === true,disabled:!ready || pending !== null,onChange:toggle}),
+        h('strong',null,t('plain')),h('span',{role:'status'},t(!ready ? 'plainUnavailable' : error ? 'plainError' : pending !== null ? 'saving' : 'plainHint')));
+    }
+    function Panel({ t, store, active, close, plain }) {
       const [base, setBase] = useState(active.id);
       const [draft, setDraft] = useState(active.c);
       const [compact, setCompact] = useState(false);
@@ -289,6 +313,7 @@ window.__ModuleLoader__.load({
           button('×', close, { 'aria-label':t('close'), disabled:false })),
         h('div', {className:'row quick'}, ['bookshelf','essay','technical','clear','feature'].map(id => button(t(id),()=>pick(id),{key:id,'aria-pressed':base === id}))),
         h(Preview, {c:draft,t}),
+        plain,
         h('details', null, h('summary', null, t('tune')),
           h('div', {className:'grid'}, select('zh',zh),select('latin',latin),select('tone',tones)),
           h('div', {className:'grid'}, Object.entries(bounds).map(([k,[min,max,step,unit]]) => {
@@ -305,7 +330,7 @@ window.__ModuleLoader__.load({
           button(t('reset'),()=>{ pick(base); setCompact(false); },{disabled:disabled || (draft === source && !compact)}),
           button(t('apply'),()=>{setDirty(false);void store.apply(base,draft,compact);},{className:'apply'})));
     }
-    function ReadingDock({ t, store }) {
+    function ReadingDock({ t, store, plain, plainStatus }) {
       const active = useSyncExternalStore(store.subscribe, store.get);
       const [open, setOpen] = useState(() => read(OPEN) === '1');
       const trigger = useRef(null);
@@ -316,19 +341,26 @@ window.__ModuleLoader__.load({
       return h('div', {className:'dcs'},
         h('style', null, panelCss),
         styles && h('style', null, styles),
-        open && h(Panel, { t, store, active, close:()=>{ toggle(); trigger.current?.focus(); } }),
-        h('button', {ref:trigger,type:'button',className:'dsh-chat-style-trigger','aria-expanded':open,'aria-label':t(open?'close':'open')+' · '+t(active.paused?'paused':active.id),title:!active.paused && status === 'fallback' ? t('fallback') : t('title'),onClick:toggle},
+        open && h(Panel, { t, store, active, plain, close:()=>{ toggle(); trigger.current?.focus(); } }),
+        h('button', {ref:trigger,type:'button',className:'dsh-chat-style-trigger','aria-expanded':open,'aria-label':t(open?'close':'open')+' · '+t(active.paused?'paused':active.id),title:!active.paused && status === 'fallback' ? t('fallback') : plainStatus || t('title'),onClick:toggle},
           h('i', {'aria-hidden':true,style:{background:active.paused?'transparent':c.accent}}),t('read'),h('span',{'aria-hidden':true},open?'▾':'▴')));
     }
     return {
-      inject: ['slots','locale','remote','remote.settings'],
+      inject: ['slots','locale','remote','remote.settings','remote:commands'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register('chat-style',copy));
         const t = ctx.locale.bind('chat-style');
         const store = createStore(ctx.remote.settings);
+        const execute = (sessionId,line) => ctx.remote.commands.execute(sessionId,line,[]);
         ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
           name:'conversation.input.dock', id:'chat-style-bar', order:4,
-        }, () => h(ReadingDock,{t,store})));
+        }, function DockEntry({sessionId,useProjection}) {
+          const enabled = useProjection('chatStylePlain');
+          return h(ReadingDock,{t,store,
+            plainStatus:sessionId && t(typeof enabled !== 'boolean' ? 'plainUnavailable' : enabled ? 'plainOn' : 'plainOff'),
+            plain:sessionId && h(PlainToggle,{key:sessionId,t,sessionId,enabled,execute}),
+          });
+        }));
       },
     };
   },

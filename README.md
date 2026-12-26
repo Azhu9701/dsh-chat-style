@@ -47,6 +47,19 @@ applied custom style on this device. Switching to a preset keeps that slot.
 The font menu also includes 龙藏体, 莽行书, 站酷快乐体, Fraunces, Lora,
 Spectral and EB Garamond. Missing glyphs use system fallback.
 
+## Plain language
+
+Turn on **Plain language** in **Read** or run `/chat-plain on`. The next reply
+gets a short style instruction to lead with the answer, explain necessary terms
+and distinguish verified outcomes from assumptions. User-specified formats and
+detail take priority. Use `/chat-plain off` or `/chat-plain status` to disable
+or check it. This opt-in preference is independent of typography and follows
+the session's recorded commands. It makes no additional model calls.
+
+When `dsh-plain-talk` already supplies an active `plain-talk` section, this
+plugin yields to it. Its switch, vocabulary memory and checker remain separate.
+No other plugin is required. The host and client both need the updated bundle.
+
 ## How it works
 
 - Host settings: `ui-chat` (`transcriptView` / `foldedReplies` /
@@ -64,7 +77,9 @@ Spectral and EB Garamond. Missing glyphs use system fallback.
   is needed. The offline package is about 15 MB. The entry script contains no
   embedded font data.
 - Run `npm test` to check settings, storage migration, presets, font paths,
-  content revisions and licenses. Run `npm pack --dry-run` to inspect the bundle.
+  content revisions, licenses and prompt behavior. For the host integration test
+  run `ELECTRON_RUN_AS_NODE=1 "$DSH_NODE_EXECUTABLE" tests/plain.test.mjs` in
+  the DSH desktop environment. Run `npm pack --dry-run` to inspect the bundle.
 
 See [docs/DETAIL.md](docs/DETAIL.md) for the full mechanism.
 

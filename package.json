@@ -1,6 +1,6 @@
 {
   "name": "dsh-chat-style",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "description": "Reading styles for DSH conversations with 13 presets, offline font pairing and a live typography preview.",
   "license": "AGPL-3.0-only",
