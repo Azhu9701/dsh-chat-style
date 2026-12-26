@@ -1,49 +1,24 @@
 # 阅读专注
 
-输入区上方平时只显示一个「阅」字小按钮；点击后弹出预设面板，
-展开状态记住，下次打开会话时保持上次的样子。
+在会话输入框上方点「阅读」，先选风格，再点「应用到会话」。选风格只更新面板里的中英文样张。收起面板会放弃尚未应用的修改，已经应用的排版会保留。
 
-## 预设（打开就有舒服的体验，不用调）
+## 按内容选风格
 
-首次打开会话时自动应用「书架」（只应用一次，不覆盖之后的手动选择）。
-面板里九张卡片一键切换，每张卡片带本预设字体的实时预览字样，
-写入宿主真实设置并读回校验：
+- **书架**用霞鹜文楷搭配 Inter，适合日常对话。
+- **长文精读**用 Noto Serif SC 搭配 Source Serif 4，暖色纸面、660 px 列宽和 20 px 段距适合连续阅读。
+- **技术手册**用 Noto Sans SC 搭配 Source Sans 3，780 px 列宽给英文术语和表格留出空间。行内代码与代码块仍使用 DSH 的代码字体。
+- **大字易读**用 Noto Sans SC 搭配 Atkinson Hyperlegible Next，19 px 正文和较宽行距便于区分 I、l、1 和 O、0。
+- **人文特写**用站酷小薇搭配 Newsreader，适合访谈和短篇随笔。
 
-- **书架**：霞鹜文楷 + Inter，17px / 1.85，宽度 640
-- **图书馆**：Noto Sans SC + Inter，16px / 1.8，宽度 680
-- **杂志**：Inter + Noto Sans SC，15px / 1.7，宽度 720
-- **报纸**：Noto Serif SC + Inter，15px / 1.75，宽度 700
-- **编辑部**：Noto Serif SC + IBM Plex Serif，16px / 1.8，宽度 680
-- **古典**：霞鹜文楷 + Inter，17px / 1.9，宽度 640
-- **现代极简**：IBM Plex Sans + Noto Sans SC，16px / 1.7，宽度 720
-- **手写**：马善政毛笔楷 + Inter，17px / 1.8，宽度 660
-- **复古纸张**：霞鹜文楷 + Inter，16px / 1.8，宽度 660
+下拉菜单还保留图书馆、杂志、报纸、编辑部、古典、现代极简、手写和复古纸张。窄窗口会限制实际列宽。
 
-九套都走过程紧凑、只保留最终答复、完成后折叠、用量紧凑。
+## 自由组合
 
-## 自由组合（预设只是起步）
+展开「自由组合」可单独调整中文、西文、纸色、字号、行距、字距、列宽、段距和引用强调色。纸色随深浅主题叠加轻微底色。调整后应用会覆盖一个「我的组合」存档。切换回预设后仍可从菜单找回存档。
 
-面板下半部「自由组合」：中文主字体（霞鹜文楷 / Noto Sans SC / Noto Serif SC /
-马善政毛笔楷 / 龙藏体 / 莽行书 / 站酷快乐体）与拉丁主字体（Inter / IBM Plex Sans /
-IBM Plex Serif / Source Sans 3 / Newsreader / Fraunces / Lora / Spectral /
-EB Garamond）独立选择；字号、行距、字距、列宽、强调色独立步进。
-强调色落到引用块左 border。组合存为 `custom` 预设，写入与读回校验同预设。
+## 设置和隐私
 
-## 机制
-
-- 宿主设置：`ui-chat`（transcriptView / foldedReplies / collapseTiming /
-  performanceUsage）与 `ui-theme.fontSize`，写入后重新 describe 读回确认。
-- 排版：常驻作用域样式（面板开关不影响），`--dsh-chat-content-width`
-  带 `!important` 压过宿主类规则并同步宿主偏好键；过程行作用在
-  `[data-turn-process]` 按钮自身；行高走宿主 `--dsh-content-font-delta` 轴。
-  正文字体走 `[data-chat-flow] :where(p,h1,…,figcaption)` 的 `!important`
-  规则：宿主 MarkdownText 用 `font:` 简写从 `--dsw-font-family` token 写死
-  字体族（0.9.0 前只作用在 `[data-chat-flow]` 上，被简写挡住，正文不变）。
-- 字体：宿主无字体家族设置，预设带中西文配对字体栈（霞鹜文楷 / Noto Sans SC /
-  Noto Serif SC / IBM Plex Serif / IBM Plex Sans / 马善政毛笔楷 + Inter）。
-  霞鹜文楷（GB2312 子集，OFL）以 base64 内嵌 client.js，离线可用；
-  其余字体以 jsDelivr @font-face 加载，失败退回系统字体栈。
-
-## 边界
-
-不改写宿主消息行，不依赖任何业务插件；样式由常驻组件渲染，卸载即清。
+- 8 款中文和 11 款西文字体随插件安装。按当前组合加载，缺字回退到系统字体。插件不访问外部字体服务，不读取会话文本。
+- 应用时同步 DSH 的正文字号。仅勾选「同时精简过程」才将过程视图和用量切换为紧凑，完成后折叠并只保留最终答复。写入后会向宿主读回确认。
+- 「暂停排版」移除插件的正文样式。暂停或停用后，宿主字号和已经写入的折叠偏好仍保留，可在 DSH 设置里修改。
+- 插件不改写消息或工具步骤，不替换 DSH 渲染器。字体和排版偏好保存在本机。

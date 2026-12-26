@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Reading Focus",
-    "description": "Reading controls above the DSH session input: process view, folded replies, fold timing, usage detail and body font size, written to the host's real settings. One-click quiet reading keeps only dialogue, input and key actions.",
+    "description": "Open Read above the composer to preview 13 presets and adjust offline font pairs, colors and spacing. Apply updates the DSH text size and optionally compacts work details. Host settings persist after disabling the plugin.",
     "detail": "docs/DETAIL.md"
   }
 }

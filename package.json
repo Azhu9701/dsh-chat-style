@@ -1,8 +1,8 @@
 {
   "name": "dsh-chat-style",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
-  "description": "Reading styles for DSH native sessions: nine editorial presets plus free font pairing, line height, tracking, column width and accent, written to host user settings.",
+  "description": "Reading styles for DSH conversations with 13 presets, offline font pairing and a live typography preview.",
   "license": "AGPL-3.0-only",
   "keywords": ["dsh", "deepseek-harness", "plugin", "reading", "typography", "fonts"],
   "homepage": "https://github.com/Azhu9701/dsh-chat-style#readme",
@@ -19,7 +19,8 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "files": ["index.js", "client.js", "client.font-*.js", "cordis.patch.yml", "locale/*.json", "docs/DETAIL.md", "icon.svg", "licenses", "assets/reading-panel.png"],
+  "scripts": { "test": "node --test tests/*.test.mjs" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
