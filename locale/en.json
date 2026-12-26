@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Reading Focus",
-    "description": "Open Read above the composer to preview 13 presets and offline fonts. Enable Plain language for direct replies in this chat. Apply updates the DSH text size and optionally compacts work details. Host settings persist after disabling the plugin.",
+    "description": "Open Read beside the context meter and select Enable all optimizations for reading styles, compact steps, plain language in this chat and AI completion. Completion may use model credits. Choose from 15 presets and customize fonts. Host settings persist after disabling the plugin.",
     "detail": "docs/DETAIL.md"
   }
 }

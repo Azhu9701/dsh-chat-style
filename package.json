@@ -2,7 +2,7 @@
   "name": "dsh-chat-style",
   "version": "1.2.0",
   "type": "module",
-  "description": "Reading styles for DSH conversations with 13 presets, offline font pairing and a live typography preview.",
+  "description": "Reading styles, recent chats, workspace sections and optional AI input predictions for DSH.",
   "license": "AGPL-3.0-only",
   "keywords": ["dsh", "deepseek-harness", "plugin", "reading", "typography", "fonts"],
   "homepage": "https://github.com/Azhu9701/dsh-chat-style#readme",
@@ -19,7 +19,7 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "client.font-*.js", "cordis.patch.yml", "locale/*.json", "docs/DETAIL.md", "icon.svg", "licenses", "assets/reading-panel.png"],
+  "files": ["index.js", "defaults.js", "prediction.js", "prediction-*.js", "client.js", "client.suite.js", "client.hints.js", "client.panel.js", "client.sidebar.js", "client.composer.js", "client.caret.js", "client.overlay.js", "client.model.js", "client.font-*.js", "cordis.patch.yml", "locale/*.json", "docs/DETAIL.md", "icon.svg", "licenses", "assets/reading-panel.png"],
   "scripts": { "test": "node --test tests/*.test.mjs" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

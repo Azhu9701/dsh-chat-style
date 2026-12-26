@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../client.suite.js',import.meta.url),'utf8');
+function system(){
+  let api;
+  const window={__ModuleLoader__:{load:module=>{api=module.factory(()=>({}));}}};
+  const current={plain:false,rtk:{compress:true,rewrite:true},probe:'ok',health:'ok',writes:[],reads:[],bundles:[],plugins:[],outcome:'applied'};
+  const fetch=async(url,init)=>{
+    assert.equal(init.mode,'same-origin');assert.equal(init.credentials,'same-origin');
+    if(url==='/api/rtk-workbench/status')return Response.json({ok:true,probe:{state:current.probe},pipeline:{health:current.health},switches:current.rtk});
+    assert.equal(url,'/api/dsh-chat-style/defaults');
+    if(init.method==='POST'){
+      current.writes.push('default');if(!current.refuse)current.plain=JSON.parse(init.body).plain;
+    }
+    return Response.json({plain:current.plain});
+  };
+  runInNewContext(source,{window,fetch,AbortSignal,crypto,queueMicrotask});
+  const ok=value=>({ok:true,value});
+  function add(name,enabled=true){
+    const entryId='include:'+name;
+    current.bundles=current.bundles.filter(x=>x.name!==name);
+    current.plugins=current.plugins.filter(x=>x.moduleName!==name);
+    current.bundles.push({name,enabled,installed:true,availability:'profile',rows:[{entryId,moduleName:name}]});
+    if(enabled)current.plugins.push({entryId,moduleName:name,enabled:true,fiberPhase:'active'});
+  }
+  const pm={
+    async listBundles(options){assert.deepEqual(Object.keys(options),[]);current.reads.push('bundles');return ok(current.bundles);},
+    async listPlugins(){current.reads.push('rows');return ok(current.plugins);},
+    async setBundleEnabled(name,enabled){current.writes.push(name);if(current.outcome==='applied')add(name,enabled);return ok({application:current.outcome});},
+    async inspect(spec){current.checked=spec;return ok(current.inspect);},
+    async installBundle(spec,options){current.install=options;return pm.setBundleEnabled(options.expected.name,options.enabled);},
+  };
+  const revokes=new Map(),events=new Map();
+  const ctx={inject:(_,attach)=>attach(ctx),remote:{pluginManager:pm,$on:(key,fn)=>{events.set(key,fn);return ()=>events.delete(key);}},
+    remoteAccess:{whenAccess(name,fn){const release=fn();if(!revokes.has(name))revokes.set(name,release);}},effect(){},on(){}};
+  const suite=api.create(ctx);suite.mount();
+  const chat={sessionId:'test',execute:async(id,line)=>{assert.equal(id,'test');current.writes.push(line);current.rtk[line.split(' ').at(-1)]=true;return ok({result:{kind:'success'}});}};
+  return {suite,current,add,pm,chat,revokes,events,catalog:api.catalog};
+}
+test('uses the actual DSH client argument shape and reuses the five installed modules',async()=>{
+  const {suite,current,add,catalog,chat}=system();
+  for(const d of catalog)add(d.name,d.auto);
+  const [first,second]=await Promise.all([suite.refresh(),suite.refresh()]);
+  assert.equal(first.known,true);assert.equal(second.items.length,7);assert.equal(current.reads.length,2);
+  assert.equal(suite.complete(first),false);
+  assert.deepEqual([...await suite.enableAll(chat)],[]);
+  assert.deepEqual(current.writes,['default']);assert.equal(suite.complete(suite.get()),true);
+  await suite.enableAll(chat);assert.deepEqual(current.writes,['default']);
+});
+test('one click starts only missing execution owners, repairs disabled RTK switches and verifies state',async()=>{
+  const {suite,current,add,catalog,chat}=system();
+  for(const x of catalog)add(x.name,x.key==='switcher');
+  current.rtk.compress=false;
+  assert.deepEqual([...await suite.enableAll(chat)],[]);
+  assert.deepEqual(current.writes,['default','aiman-context-manager','dsh-rtk-workbench','/rtk on compress','dsh-stack-compass','@changfenhuang/dsh-genui']);
+  assert.equal(suite.complete(suite.get()),true);
+  assert.equal(await suite.setDefault(false),true);assert.equal(suite.complete(suite.get()),false);
+});
+const genui='@changfenhuang/dsh-genui';
+test('GenUI has one entry, respects a manual stop, and is only started once by enable all',async()=>{
+  const {suite,current,add,chat}=system();current.plain=true;add(genui);
+  current.bundles[0].source='link:/local/genui';current.bundles[0].version='0.23.0';
+  current.plugins[0].entryId=current.bundles[0].rows[0].entryId='include:genui';
+  const state=await suite.refresh(),item=state.items.find(x=>x.key==='genui');
+  assert.equal(item.auto,true);assert.equal(item.status,'running');assert.equal(item.version,'0.23.0');
+  assert.equal(state.others.length,0);await suite.enableAll(chat);assert.deepEqual(current.writes,[]);
+  assert.equal(await suite.setItem(item,false,'',chat),true);assert.equal(suite.complete(await suite.refresh()),false);
+  assert.deepEqual(current.writes,[genui]);await suite.enableAll(chat);await suite.enableAll(chat);
+  assert.deepEqual(current.writes,[genui,genui]);assert.equal(suite.complete(suite.get()),true);
+  current.plugins.push({...current.plugins[0],entryId:'duplicate'});
+  assert.deepEqual([...await suite.enableAll(chat)],['genui']);assert.equal(current.writes.length,2);
+});
+test('GenUI installation only accepts the verified registry package after explicit selection',async()=>{
+  const {suite,current,chat}=system();current.plain=true;await suite.enableAll(chat);
+  const item=suite.get().items.find(x=>x.key==='genui');
+  assert.equal(item.status,'missing');assert.equal(current.checked,undefined);
+  current.inspect={status:'accepted',kind:'registry',bundle:true,name:'dsh-genui',version:'0.22.0'};
+  assert.equal(await suite.setItem(item,true,'',chat),false);assert.equal(current.install,undefined);
+  assert.equal(current.checked,genui+'@0.22.0');current.inspect.name=genui;
+  assert.equal(await suite.setItem(item,true,'',chat),true);assert.equal(current.install.saveExact,true);
+  assert.deepEqual({...current.install.expected},{name:genui,version:'0.22.0'});
+  assert.deepEqual(current.writes,[genui]);
+});
+test('unavailable status or a refused write never claims success',async()=>{
+  const {suite,current,add,pm,chat}=system();
+  add('dsh-rtk-workbench');current.health='unknown';current.refuse=true;
+  assert.deepEqual([...await suite.enableAll(chat)],['defaultPlain','rtk']);
+  assert.equal(suite.complete(suite.get()),false);
+  current.health='ok';current.refuse=false;pm.listPlugins=async()=>({ok:false});
+  assert.deepEqual([...await suite.enableAll(chat)],['plugins']);assert.equal(suite.complete(suite.get()),false);
+});
+test('blocked, duplicate or legacy rows never cause a second registration',async()=>{
+  const {suite,current,add,chat}=system();current.plain=true;
+  add('dsh-rtk-workbench',false);add('dsh-plugin-save-token');add('dsh-stack-compass');add('aiman-context-manager',false);
+  current.bundles.at(-1).readOnlyReason='managed';current.plugins.push({...current.plugins.at(-1),entryId:'other'});
+  assert.deepEqual([...await suite.enableAll(chat)],['context','rtk','compass']);assert.deepEqual(current.writes,[]);
+});
+test('restart is distinct from failure and is never blindly retried',async()=>{
+  const {suite,current,add,chat}=system();add('dsh-stack-compass',false);current.outcome='restart-required';
+  assert.deepEqual([...await suite.enableAll(chat)],['compass']);assert.equal(suite.get().notice,'restart');
+  assert.equal(suite.get().items.find(x=>x.key==='compass').status,'restart');
+  await suite.enableAll(chat);assert.deepEqual(current.writes,['default','dsh-stack-compass']);
+});
+test('missing private plugins require explicit local source, verified name and version, never auto-install',async()=>{
+  const {suite,current,chat}=system();await suite.enableAll(chat);assert.equal(current.checked,undefined);
+  const item=suite.get().items.find(x=>x.key==='context');
+  assert.equal(await suite.setItem(item,true,'aiman-context-manager',chat),false);assert.equal(current.checked,undefined);
+  current.inspect={status:'accepted',kind:'path',bundle:true,name:item.name,version:'0.0.1'};
+  assert.equal(await suite.setItem(item,true,'/trusted/plugin',chat),false);assert.equal(current.install,undefined);
+  current.inspect.version=item.version;
+  assert.equal(await suite.setItem(item,true,'/trusted/plugin',chat),true);
+  assert.deepEqual({...current.install.expected},{name:item.name,version:item.version});assert.equal(current.install.approvedBuilds,undefined);
+  assert.equal(await suite.setItem(item,true,'/trusted/plugin',chat),false);assert.deepEqual(current.writes,['default',item.name]);
+});
+test('permission loss clears old plugin data and prevents writes',async()=>{
+  const {suite,current,add,revokes,chat}=system();add('aiman-context-manager',false);current.plain=true;
+  await suite.refresh();revokes.get('pluginManager/listPlugins')();
+  assert.equal(suite.get().items.length,0);assert.deepEqual([...await suite.enableAll(chat)],['plugins']);assert.deepEqual(current.writes,[]);
+});
+test('an explicitly disabled entry in a selected bundle reuses that entry only',async()=>{
+  const {suite,current,add,pm,chat}=system();add('dsh-stack-compass');current.plain=true;
+  const row=current.plugins[0];row.enabled=false;row.fiberPhase=null;
+  pm.setPluginEnabled=async(id,enabled)=>{assert.equal(id,row.entryId);row.enabled=enabled;row.fiberPhase='active';current.writes.push(id);return {ok:true,value:{application:'applied'}};};
+  assert.deepEqual([...await suite.enableAll(chat)],[]);assert.deepEqual(current.writes,[row.entryId]);
+});
+test('menu action enables a new-chat default even if this chat already has plain language',async()=>{
+  const {suite,current,chat,add}=system();add('dsh-stack-compass',false);
+  let panel;
+  const window={__ModuleLoader__:{load:m=>panel=m.factory(()=>({}))}};
+  runInNewContext(readFileSync(new URL('../client.panel.js',import.meta.url),'utf8'),{window,setTimeout,clearTimeout});
+  const store={get:()=>({id:'custom',c:{size:17}}),apply:async(id,c,compact)=>id==='custom'&&c.size===17&&compact};
+  chat.enabled=true;const enable=()=>panel.enableAll(store,chat,{saved:()=>true},{enable:()=>true},suite);
+  assert.deepEqual([...await enable()],[]);assert.equal(current.plain,true);
+  assert.deepEqual([...await enable()],[]);assert.deepEqual(current.writes,['default','dsh-stack-compass']);
+});
