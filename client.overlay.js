@@ -25,15 +25,23 @@ function ComposerPredictionOverlay(props) {
   const [compositionEnd, setCompositionEnd] = React.useState(0);
   const anchorRef = React.useRef(null);
   const elements = () => composerElementsNear(anchorRef.current);
+  const seat=()=>anchorRef.current?.closest('[data-composer-seat]');
   const abortRef = React.useRef(null);
   const composingRef = React.useRef(false);
   const dismissedRef = React.useRef(null);
   const acceptRef = React.useRef(null);
   const cycleRef = React.useRef(null);
   const currentRef = React.useRef("");
+  const nextTimer=React.useRef();
   const request = React.useCallback(async (mode, draftText) => {
     if (!sessionId || typeof sessionId !== "string" || !sessionId.trim()) return;
     if (typeof document !== "undefined" && document.hidden) return;
+    if(seat()?.querySelector('[data-dcs-quiet]'))return;
+    // Visibility restoration can beat the initial delay. Only one next-prompt
+    // request may own the current empty draft, even before the first SSE delta.
+    if(mode==='next'&&(composingRef.current||dismissedRef.current||currentRef.current||
+      (abortRef.current&&!abortRef.current.signal.aborted)))return;
+    if(mode==='next')clearTimeout(nextTimer.current);
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -102,7 +110,7 @@ function ComposerPredictionOverlay(props) {
       })) settle([]);
     } catch {
       if (!controller.signal.aborted) settle([]);
-    }
+    } finally {if(abortRef.current===controller)abortRef.current=null;}
   }, [sessionId]);
   React.useEffect(() => {
     if (predictionsEnabled) return;
@@ -118,19 +126,24 @@ function ComposerPredictionOverlay(props) {
     }
   }, [allowNext, ghost.mode]);
   React.useEffect(() => {
-    const onCompositionStart = () => {
+    const onCompositionStart = (e) => {
+      if(!elements()?.editor.contains(e.target))return;
       composingRef.current = true;
       abortRef.current?.abort();
       setGhost(NO_GHOST);
       setBox(null);
     };
-    const onCompositionEnd = () => {
+    const onCompositionEnd = (e) => {
+      if(!elements()?.editor.contains(e.target))return;
       composingRef.current = false;
       setCompositionEnd((value) => value + 1);
     };
+    const owner=seat(),quiet=()=>{abortRef.current?.abort();setGhost(NO_GHOST);setBox(null);};
+    owner?.addEventListener('dcs-quiet',quiet);
     document.addEventListener("compositionstart", onCompositionStart, true);
     document.addEventListener("compositionend", onCompositionEnd, true);
     return () => {
+      owner?.removeEventListener('dcs-quiet',quiet);
       document.removeEventListener("compositionstart", onCompositionStart, true);
       document.removeEventListener("compositionend", onCompositionEnd, true);
     };
@@ -157,7 +170,7 @@ function ComposerPredictionOverlay(props) {
     if (sessionId === void 0 || sessionId === null) return void 0;
     if (!allowNext || running || draft !== "") return void 0;
     if (dismissedRef.current !== null && dismissedRef.current.draft === draft) return void 0;
-    const timer = setTimeout(() => {
+    const timer = nextTimer.current = setTimeout(() => {
       if (composingRef.current) return;
       request("next", "");
     }, SETTLE_MS);
@@ -307,7 +320,7 @@ function ComposerPredictionOverlay(props) {
         for (const rect of lineRects) if (rect.left >= caret.left - 1) limit = Math.min(limit, rect.left);
         maxWidth = limit - (cardRect.left + left) - 16;
       }
-      if (maxWidth < 48) {
+      if (maxWidth < 48 && !props.mobile) {
         setBox((previous) => previous === null ? previous : null);
         return;
       }
@@ -371,7 +384,7 @@ function ComposerPredictionOverlay(props) {
     draft,
     sessionId,
     running,
-    hasCandidate
+    hasCandidate,props.mobile
   ]);
   const accept = () => {
     const value = currentRef.current;
@@ -454,6 +467,23 @@ function ComposerPredictionOverlay(props) {
     style: { display: "none" }
   });
   if (!visible || box === null) return anchor;
+  if(props.mobile){
+    const found=elements(),target=found?.card.closest('[data-composer-seat]')?.querySelector('.dcs-touch-slot');
+    if(!target||!found||found.card.dataset.composerSession!==sessionId)return anchor;
+    const insert=()=>{
+      if(composingRef.current||found.editor.hasAttribute('data-composer-composing')||props.menu?.getSnapshot().open)return;
+      if(ghost.mode==='continue'&&(!caretAtEnd(found.editor,draft)||hasComposerHint(found.editor)))return;
+      if(window.getSelection()?.isCollapsed===false)return;
+      accept();
+    };
+    const dismiss=()=>{dismissedRef.current={draft};abortRef.current?.abort();setGhost(NO_GHOST);setBox(null);};
+    const bar=h('div',{className:'dcs-candidates',role:'group','aria-label':t('ai'),
+      onPointerDown:e=>{if(e.isPrimary&&e.button===0)e.preventDefault();}},
+      h('button',{type:'button',disabled:ghost.active,onClick:insert},h('span',null,current),!ghost.active&&h('small',null,t('accept'))),
+      ghost.items.length>1&&h('button',{type:'button','aria-label':t('cycle'),onClick:()=>cycle(1)},'↻'),
+      h('button',{type:'button','aria-label':t('dismiss'),onClick:dismiss},'×'));
+    return h(React.Fragment,null,anchor,require('react-dom').createPortal(bar,target));
+  }
   return renderPredictionGhost({
     ghost,
     box,

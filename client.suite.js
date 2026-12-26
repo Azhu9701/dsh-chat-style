@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
               void installSelected(chosen);setChecks({});
             }},s.busy?t.busy:t.apply+' ('+chosen.length+')')));
       }
-      function Plugins({snapshot:s,language,close,plain,choose}){
+      function Plugins({snapshot:s,language,close,plain,choose,mobile}){
         const lang=language==='zh'?'zh':'en',t=labels[lang];
         const [selected,select]=useState(null),[weave,setWeave]=useState('pending');
         const hasWeave=s.items.some(x=>x.key==='weave'&&x.status==='running');
@@ -332,7 +332,8 @@ window.__ModuleLoader__.load({
         }
         return h('div',{className:'dcs-suite'},h('style',null,`.dcs-suite .suite-item{padding:8px 2px;border-bottom:1px solid var(--line)}.dcs-suite small{display:block;margin:3px 0;overflow-wrap:anywhere}.dcs-suite button{font-size:12px;padding:3px 7px}.dcs-suite input[type=text]{width:100%;padding:6px;color:var(--ink);background:var(--paper);border:1px solid var(--line)}.dcs-suite .suite-item strong{font-weight:500}`),
           h('small',null,s.loading?t.pending:s.known?t.scope:t.unavailable),offers(s).length>0&&button(t.choose,choose),
-          s.items.filter(x=>x.auto).map(row),s.known&&h('details',null,h('summary',null,t.more),s.items.filter(x=>!x.auto).map(row)),
+          s.items.filter(x=>x.auto&&(!mobile||x.builtIn||x.status!=='running')).map(row),
+          s.known&&h('details',null,h('summary',null,t.more),s.items.filter(x=>!x.auto||mobile&&!x.builtIn&&x.status==='running').map(row)),
           !!s.others.length&&h('details',null,h('summary',null,t.manage),s.others.map(x=>h('button',{key:x.name,type:'button',className:'entry-button',onClick:()=>open(x)},
             h('span',{style:{overflowWrap:'anywhere'}},x.name),h('span',{className:'end'},t[x.selected?'running':'off'],' ↗')))),
           s.notice&&h('div',{role:'alert'},t[s.notice]),button(s.busy?t.busy:t.check,()=>{incompatible.clear();update({notice:''});void refresh(true);}));

@@ -189,3 +189,11 @@ test('first row opens immediately and IME confirmation never submits or changes 
   press('ArrowDown');press('ArrowDown',{},1);press('ArrowUp',{},1);
   assert.deepEqual(selected,['recent:b','recent:b','recent:a']);assert.deepEqual(opened,['a']);
 });
+test('mobile recent rows are unique and full-list search works while the standalone owns the shortcut',()=>{
+  const {api,ctx,control,external,events,entries}=system();
+  const rows=Array.from({length:70},(_,i)=>({search:`project ${i}`,id:i}));
+  assert.equal(api.mobileRows(rows,'').length,24);assert.equal(api.mobileRows(rows,'PROJECT 69')[0].id,69);
+  ctx.sessions={list:{}};ctx.workspaces={list:{}};external(overlay);control.mount();control.set(true);
+  assert.equal(control.MobileSearch({close(){}}).host,ctx);assert.equal(entries.size,1);
+  assert.equal(events.get('keydown')?.size||0,0);control.dispose();
+});

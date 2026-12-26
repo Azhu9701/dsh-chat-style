@@ -197,7 +197,7 @@ function carousel(options=browser().options,title='图纸') {
   const document={hidden:false,addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k)};
   const api=load({fetch:async()=>new Response('',{status:404}),...options,React,document,
     setTimeout:(fn,ms)=>{timers.set(ms,fn);return ms;},clearTimeout:id=>timers.delete(id)});
-  function render(){cursor=hook=0;return api.Carousel({title,close:()=>{}});}
+  function render(){cursor=hook=0;return api.Carousel({title,close:()=>{},mobile:options.mobile});}
   function fire(ms){const fn=timers.get(ms);assert.ok(fn,`missing timer ${ms}`);timers.delete(ms);fn();return render();}
   function start(){assert.equal(render(),null);return fire(10000);}
   function advance(){render().children[4].props.onClick();return render();}
@@ -207,6 +207,15 @@ function carousel(options=browser().options,title='图纸') {
   return {...api,timers,start,render,fire,advance,visible,stop};
 }
 const href=view=>view.children[1].props.href;
+test('phone idea opens inline without navigating, pauses and keeps a separate bookmark action',()=>{
+  const ui=carousel({...browser().options,mobile:true}),first=ui.start();
+  assert.equal(href(first),undefined);assert.equal(first.children[1].props['aria-expanded'],false);
+  first.children[1].props.onClick();const expanded=ui.render();assert.equal(ui.timers.size,0);
+  assert.equal(expanded.children[1].props['aria-expanded'],true);
+  expanded.children[3].props.onClick();const saved=ui.getSaved().items[0];
+  assert.equal(expanded.children[6].children.at(-1).props.href,'https://github.com/'+saved.repo);
+  assert.equal(ui.advance().children[1].props['aria-expanded'],false);assert.ok(ui.timers.has(18000));ui.stop();
+});
 test('rotation starts only during a long wait, supports manual switching and cleans up timers',()=>{
   const {Hints,Inline,getSaved,timers,render,start,fire,visible,stop}=carousel();
   const locale={getSnapshot:()=>({active:'zh'})};

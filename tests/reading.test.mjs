@@ -355,8 +355,9 @@ test('reading connects only to its own footer, regardless of mount order or foot
   stopA();removeNew();stopB();removeB();
   assert.deepEqual(historyA,[undefined,first.current,undefined,replacement.current]);
   assert.deepEqual(historyB,[second.current]);
-  assert.match(source,/\.dcs\.dcs-meter\{order:1;[^}]*flex:none/);
-  assert.match(source,/\.dcs-closed\{display:contents\}/);
+  const menu=menuFixture(),css=menu.panelCss('','');menu.dispose();
+  assert.match(css,/\.dcs\.dcs-meter\{order:1;[^}]*flex:none/);
+  assert.match(css,/\.dcs-closed\{display:contents\}/);
   assert.match(source,/target \? createPortal\(button,target\) : button/);
 });
 test('overlapping apply requests do not race and storage failures are reported', async () => {
@@ -365,6 +366,19 @@ test('overlapping apply requests do not race and storage failures are reported',
   await Promise.all([store.apply('clear',presets.clear,false),store.apply('essay',presets.essay,false)]);
   assert.equal(store.get().id,'clear'); assert.equal(store.get().message,'volatile');
   assert.deepEqual(h.calls,['describe','ui-theme','describe']);
+});
+test('phone typography and pause never change the desktop pairing or shared host size',async()=>{
+  const data=new Map(),h=host(),{createStore,presets}=load(data),pc=createStore(h),phone=createStore(h,true);
+  await pc.apply('custom',{...presets.essay,lh:1.8,bg:[90,14,94],size:16},false);
+  pc.pause();const savedDesktop=pc.get();h.calls.length=0;
+  assert.equal(phone.get().paused,false);assert.equal(phone.get().id,'bookshelf');
+  await phone.apply('custom',{...presets.technical,lh:2.05,size:22,bg:[224,12,12]},false);
+  assert.deepEqual(h.calls,[]);assert.equal(h.namespaces[0].value.fontSize,16);
+  phone.pause();assert.equal(createStore(h,true).get().paused,true);
+  const before=phone.get().c;await phone.apply('custom',before,true);
+  assert.equal(await phone.optimized(),true);assert.deepEqual(h.calls.filter(x=>x!=='describe'),['ui-chat']);
+  assert.deepEqual(createStore(h,true).get().c,before);assert.deepEqual(createStore(h).get().c,savedDesktop.c);
+  assert.equal(createStore(h).get().paused,true);assert.equal(createStore(h,true).get().paused,false);
 });
 
 function menuFixture(data=new Map()) {

@@ -5,7 +5,6 @@ window.__ModuleLoader__.load({
     const {createPortal} = require('react-dom');
     const { createElement: h, useState, useEffect, useRef, useSyncExternalStore } = React;
     const prefix = 'dsh-focus-chat:';
-    const PREF = prefix + 'preset', CUSTOM = prefix + 'custom';
     const COMPACT = { transcriptView: 'compact', foldedReplies: 'final', collapseTiming: 'completion', performanceUsage: 'compact' };
     const zh = {
       hanSans: ['思源黑体', 'source-han-sans-cn', 'ff834e0474c5'],
@@ -101,12 +100,12 @@ window.__ModuleLoader__.load({
     }
     function read(key) { try { return localStorage.getItem(key); } catch { return null; } }
     function write(key, value) { try { localStorage.setItem(key, value); return true; } catch { return false; } }
-    function restore() {
+    function restore(key=prefix) {
       let custom;
-      try { custom = normalize(JSON.parse(read(CUSTOM))); } catch { custom = null; }
-      const id = read(PREF);
+      try { custom = normalize(JSON.parse(read(key+'custom'))); } catch { custom = null; }
+      const id = read(key+'preset');
       const active = has(presets, id) || (id === 'custom' && custom) ? id : 'bookshelf';
-      return { id: active, c: active === 'custom' ? custom : presets[active], custom, paused: read(prefix + 'paused') === '1' };
+      return { id: active, c: active === 'custom' ? custom : presets[active], custom, paused: read(key+'paused') === '1' };
     }
     const isHan = id => id === 'hanSans' || id === 'hanSerif';
     const family = c => (isHan(c.zh) ? `"DCS-${c.zh}","DCS-${c.latin}"` : `"DCS-${c.latin}","DCS-${c.zh}"`) +
@@ -281,8 +280,9 @@ window.__ModuleLoader__.load({
         if (!result?.ok || !Array.isArray(result.value?.namespaces)) throw Error('describe');
         return result.value.namespaces;
       };
-      const wanted = [['ui-theme', { fontSize: size }]];
+      const wanted = size==null?[]:[['ui-theme', { fontSize: size }]];
       if (compact) wanted.push(['ui-chat', COMPACT]);
+      if(!wanted.length)return;
       const current = await describe();
       const pending = wanted.map(([name, values]) => {
         const ns = current.find(n => n.ns === name);
@@ -302,9 +302,10 @@ window.__ModuleLoader__.load({
         if (!Object.entries(values).every(([k,v]) => ns?.value?.[k] === v)) throw Error('readback');
       }
     }
-    function createStore(settings) {
+    function createStore(settings,mobile=false) {
+      const key=mobile?prefix+'mobile:':prefix;
       const listeners = new Set();
-      let state = { ...restore(), busy: false, message: '' };
+      let state = { ...restore(key), busy: false, message: '' };
       function update(changes) {
         state = { ...state, ...changes };
         listeners.forEach(fn => fn());
@@ -315,13 +316,13 @@ window.__ModuleLoader__.load({
         pause() {
           if (state.busy) return;
           const paused = !state.paused;
-          update({ paused, message: write(prefix + 'paused', paused ? '1' : '0') ? '' : 'volatile' });
+          update({ paused, message: write(key+'paused', paused ? '1' : '0') ? '' : 'volatile' });
         },
         async optimized() {
           try {
             const result=await settings.describe(), all=result?.value?.namespaces;
             const value=ns=>all?.find(n=>n.ns===ns)?.value;
-            return !!result?.ok && value('ui-theme')?.fontSize===state.c.size && Object.entries(COMPACT).every(([k,v])=>value('ui-chat')?.[k]===v);
+            return !!result?.ok && (mobile||value('ui-theme')?.fontSize===state.c.size) && Object.entries(COMPACT).every(([k,v])=>value('ui-chat')?.[k]===v);
           } catch {return false;}
         },
         async apply(id, draft, compact) {
@@ -331,34 +332,14 @@ window.__ModuleLoader__.load({
           if (!has(presets,id) || Object.keys(c).some(k => c[k] !== presets[id][k])) id = 'custom';
           update({ busy: true, message: 'saving' });
           try {
-            await syncSettings(settings, c.size, compact);
-            const saved = (id !== 'custom' || write(CUSTOM, JSON.stringify(c))) && write(PREF,id) && write(prefix+'paused','0');
+            await syncSettings(settings, mobile?null:c.size, compact);
+            const saved = (id !== 'custom' || write(key+'custom', JSON.stringify(c))) && write(key+'preset',id) && write(key+'paused','0');
             update({ id, c, custom: id === 'custom' ? c : state.custom, paused: false, busy: false, message: saved ? 'saved' : 'volatile' });
             return saved;
           } catch { update({ busy: false, message: 'retry' });return false; }
         },
       };
     }
-    const panelCss = `.dcs{--ink:var(--dsw-alias-label-primary,CanvasText);--muted:var(--dsw-alias-label-secondary,CanvasText);--paper:var(--dsw-alias-bg-layer-1,Canvas);--line:var(--dsw-alias-border-l2,GrayText);--hover:var(--dsw-alias-interactive-bg-hover,ButtonFace);display:flex;flex-direction:column;align-items:flex-end;gap:6px;width:100%;min-width:0;color:var(--ink);font-size:13px;line-height:1.5}
-      .dcs *{box-sizing:border-box;min-width:0} .dcs button,.dcs select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer;min-height:30px} .dcs option{color:var(--ink);background:var(--paper)} .dcs button:hover,.dcs button[aria-pressed=true]{background:var(--hover)}
-      .dcs :focus-visible{outline:2px solid var(--dsw-alias-link,Highlight);outline-offset:2px} .dcs button:disabled{cursor:default;opacity:.65} .dcs .dsh-chat-style-trigger{border-radius:30px;display:flex;align-items:center;gap:7px} .dcs i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}
-      .dcs-closed{display:contents}
-      .dcs.dcs-meter{order:1;display:inline-flex;flex:none;width:auto;align-self:center}
-      .dcs-meter .dsh-chat-style-trigger{min-height:0;white-space:nowrap;gap:6px;padding:1px 8px;border:0;border-radius:var(--dsw-radius-sm,6px);color:var(--dsw-alias-label-tertiary);background:transparent;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);line-height:calc(20px + var(--dsh-content-font-delta-secondary,0px))}
-      .dcs-meter .dsh-chat-style-trigger:is(:hover,:focus-visible,[aria-expanded=true]){background:var(--hover);color:var(--muted)}
-      .dcs footer,.dcs .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-      .dcs footer{position:sticky;background:var(--paper);z-index:1;padding:10px 0;bottom:0;border-top:1px solid var(--line)}
-      .dcs .quick{gap:5px;margin-bottom:10px}.dcs .quick button{flex:1 1 auto;padding:4px 8px;font-size:12px} .dcs .quick [aria-pressed=true]{border-color:var(--ink);font-weight:600} .dcs .sample{padding:10px 14px;border-inline-start:3px solid;overflow-wrap:anywhere;border-radius:3px 9px 9px 3px;margin-inline:auto;max-width:100%;${chinese}}
-      .dcs .sample .value{${frame};white-space:nowrap} .dcs .spec,.dcs label,.dcs [role=status]{font-size:12px;color:var(--muted);overflow-wrap:anywhere} .dcs .spec{margin:7px 0 10px;font-variant-numeric:tabular-nums} .dcs .measure{height:3px;border-radius:2px;margin-top:8px;background:var(--line)}
-      .dcs .measure span{display:block;height:100%;margin:auto;border-radius:inherit} .dcs summary{cursor:pointer;font-weight:600;padding:7px 0} .dcs .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:9px;margin:6px 0 10px} .dcs .grid select{width:100%;display:block;text-overflow:ellipsis}
-      .dcs .step{display:flex;align-items:center;justify-content:space-between;color:var(--ink);font-variant-numeric:tabular-nums} .dcs .step button{font-size:16px;padding:1px 9px} .dcs .dot{flex:none;width:24px;min-height:24px;padding:0;border-radius:50%;border:1px solid var(--line)}
-      .dcs .dot[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px} .dcs .check{display:flex;align-items:center;gap:6px;margin:10px 0} .dcs .colors{border:1px solid var(--line);border-radius:10px;padding:10px;display:grid;gap:8px;margin:10px 0} .dcs .colors .row{gap:6px}.dcs .colors strong{margin-right:auto}
-      .dcs .colors input{color:var(--ink);background:var(--paper);font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px;height:30px;font-variant-numeric:tabular-nums} .dcs .colors input[type=color]{width:42px;padding:2px;cursor:pointer} .dcs .colors input[type=text]{width:10ch;text-align:center;font-family:monospace}
-      .dcs .colors input:invalid{outline:2px solid var(--dsw-alias-state-error-primary,Mark)} .dcs .channel{display:grid;grid-template-columns:6.5em minmax(40px,1fr) 54px 12px;gap:6px;align-items:center}
-      .dcs .colors input[type=range]{width:100%;margin:0;padding:0;border:0;appearance:none;height:24px;cursor:pointer;background-size:100% 8px;background-repeat:no-repeat;background-position:center}
-      .dcs .channel input::-webkit-slider-thumb{appearance:none;width:15px;height:15px;border:2px solid white;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 1px #555} .dcs .contrast{border:1px solid var(--line);padding:7px 10px;border-radius:6px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px}
-      .dcs footer span{flex:1}.dcs footer .apply{background:var(--ink);color:var(--paper);font-weight:600}
-      @media(max-height:480px){.dcs footer{position:static}}`;
     function ColorEditor({ c, t, dark, field, disabled, set, raw, setRaw, invalid }) {
       const text = field === 'ink', label = t(text?'ink':'background'), picker = t(text?'inkPicker':'picker');
       const paper = palette(c,dark).paper;
@@ -417,14 +398,20 @@ window.__ModuleLoader__.load({
       useSeat(ref,'target');
       return h('span',{ref,className:'dcs dcs-meter'});
     }
-    function ReadingDock({ t, store, plain, plainStatus, extra, session, locale }) {
+    function ReadingDock({ t, desktop, phone, plain, plainStatus, extra, session, locale }) {
+      const [{Hints,Panel,Settings,modeLabel=inactiveMode,device=inactiveMode,ui,panelCss},setModules] = useState({});
+      const mobile=useSyncExternalStore(device.subscribe,device.get),store=mobile?phone:desktop;
+      const [focus,immerse]=useState(false),quiet=mobile&&focus&&!session.running;
+      useEffect(()=>{if(!mobile||session.running)immerse(false);},[mobile,session.running]);
       const active = useSyncExternalStore(store.subscribe, store.get);
       const [open,setOpen]=useState(false),id=React.useId();
       const trigger = useRef(null), panel=useRef(null), [target,connect]=useState();
       useSeat(panel,'connect',connect);
       function close(restore) {setOpen(false);if(restore)trigger.current?.focus({preventScroll:true});}
-      const c = active.c, status = usePair(c,!active.paused);
-      const [{Hints,Panel,Settings,modeLabel=inactiveMode},setModules] = useState({});
+      const c = active.c, status = usePair(c,!!ui&&!active.paused);
+      React.useLayoutEffect(()=>{
+        if(quiet)panel.current?.closest('[data-composer-seat]')?.dispatchEvent(new Event('dcs-quiet'));
+      },[quiet]);
       const aiActive=useSyncExternalStore(modeLabel.subscribe,modeLabel.get);
       useEffect(()=>{let live=true; extra.then(m=>{if(live)setModules(m);});return ()=>{live=false;};},[extra]);
       const theme = () => {
@@ -437,38 +424,46 @@ window.__ModuleLoader__.load({
         observer.observe(document.body,{attributes:true,attributeFilter:['data-ds-dark-theme']});
         return ()=>observer.disconnect();
       },[]);
-      const styles = React.useMemo(() => active.paused ? null : layout(c,dark), [active.paused,c,dark]);
-      const button=h('button', {ref:trigger,type:'button',className:'dsh-chat-style-trigger','aria-expanded':open,'aria-label':t(open?'close':'open')+' · '+t(active.paused?'paused':active.id),
+      const styles = React.useMemo(() => !ui||active.paused ? null : layout(c,dark)+(mobile?ui.typography(md,c.size):''), [active.paused,c,dark,mobile,ui]);
+      const button=h('button', {ref:trigger,type:'button',className:'dsh-chat-style-trigger'+(mobile?' dcs-phone-trigger':''),'aria-expanded':open,'aria-label':t(open?'close':'open')+' · '+t(active.paused?'paused':active.id),
         'aria-haspopup':'dialog','aria-controls':open?id:undefined,onClick:()=>setOpen(v=>!v),title:[t('title'),!active.paused && status === 'fallback' ? t('fallback') : plainStatus,aiActive && modeLabel.text(locale)].filter(Boolean).join(' · ')},
         h('i', {'aria-hidden':true,style:{background:active.paused?'transparent':c.accent}}),t('read'),!target && h('span',{'aria-hidden':true},open?'▾':'▴'));
-      return h('div', {ref:panel,className:target?'dcs dcs-closed':'dcs'},
-        h('style', null, panelCss),
+      return h('div', {ref:panel,className:target?'dcs dcs-closed':'dcs','data-dcs-quiet':quiet?'':undefined},
+        h('style', null, (panelCss||'')+(mobile?ui.css:'')),
         styles && h('style', null, styles),
-        open && Panel && h(Panel,{key:target?'footer':'fallback',id,t,store,active,dark,plain,trigger,close,locale,Hints,Settings}),
-        Hints && h(Hints,{key:session.id,locale,session,anchor:panel,paused:active.paused}),
-        target ? createPortal(button,target) : button);
+        mobile&&h('div',{className:'dcs-touch-slot'}),
+        open && Panel && h(Panel,{key:mobile?'phone':target?'footer':'fallback',id,t,store,active,dark,plain,trigger,close,locale,Hints,Settings,mobile,
+          immerse:session.running||session.blank?null:()=>{close(false);immerse(true);}}),
+        Hints && h(Hints,{key:session.id,locale,session,anchor:panel,mobile,paused:active.paused}),
+        quiet?h('button',{type:'button',className:'dcs-return',onClick:()=>immerse(false)},locale.bind('chat-style-menu')('exitFocus')):
+          target ? createPortal(button,target) : button);
     }
     return {
       inject: ['slots','locale','remote','remote.settings','remote:commands'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register('chat-style',copy));
-        const {locale}=ctx, t=locale.bind('chat-style'), store=createStore(ctx.remote.settings);
+        const {locale}=ctx, t=locale.bind('chat-style'), desktop=createStore(ctx.remote.settings),phone=createStore(ctx.remote.settings,true);
         const load=async name=>{
           try {return await require.async('./client.'+name+'.js');}
           catch(error){console.warn('Reading extension unavailable',name,error);return {};}
         };
-        const extra=Promise.all(['panel','hints','composer','sidebar','model','caret','overlay','suite','switcher'].map(load)).then(([panel,hints,composer,sidebar,model,caret,overlay,plugins,quick])=>{
+        // DSH keys all lazy chunks by the entry revision. Keep this manifest in
+        // sync with the packaged client modules for Reading Focus 1.4.0.
+        const chunks=['panel','hints','composer','sidebar','model','caret','overlay','suite','switcher','mobile'];
+        const extra=Promise.all(chunks.map(load)).then(([panel,hints,composer,sidebar,model,caret,overlay,plugins,quick,ui])=>{
+          const device=ui.create?.(ctx);
           const switcher=quick.create?.(ctx),suite=plugins.create?.(ctx,switcher);
           const Overlay=caret.consumeStream && model.getPredictionRoute && overlay.create?.(caret,model.getPredictionRoute);
           return {
-            ...panel.create?.({presets,zh,latin,tones,bounds,accents,ColorEditor,Preview,ideas:hints.ideas,prediction:composer.prediction,suite}),Hints:hints.Hints,
+            ...panel.create?.({presets,zh,latin,tones,bounds,accents,ColorEditor,Preview,ideas:hints.ideas,prediction:composer.prediction,suite,ui,switcher}),Hints:hints.Hints,
+            device,ui,panelCss:panel.panelCss?.(chinese,frame),
             Settings:Overlay && composer.Settings && (props=>h(composer.Settings,{...props,model})),modeLabel:composer.modeLabel,
-            mounts:[()=>panel.copy && locale.register('chat-style-menu',panel.copy),()=>hints.install?.(locale),()=>switcher?.mount(),()=>suite?.dispose,()=>suite?.mount(),
+            mounts:[()=>device?.mount(),()=>panel.copy && locale.register('chat-style-menu',panel.copy),()=>hints.install?.(locale),()=>switcher?.mount(),()=>suite?.dispose,()=>suite?.mount(),
               ()=>ctx.inject(['uiWorkspace','contextMenus','uiSession:sessionStatus','layout'],scope=>{
                 scope.effect(()=>sidebar.install?.(scope));
               }),
               ()=>ctx.inject(['sessions','inputTriggers'],scope=>{
-                if(Overlay)scope.effect(()=>composer.install?.(scope,Overlay,model));
+                if(Overlay)scope.effect(()=>composer.install?.(scope,Overlay,model,device));
               })],
           };
         });
@@ -487,7 +482,7 @@ window.__ModuleLoader__.load({
           name:'conversation.input.dock', id:'chat-style-bar', order:4,
         }, function DockEntry({sessionId,useProjection,session}) {
           const enabled = useProjection('chatStylePlain'), title = useProjection('title');
-          return h(ReadingDock,{key:sessionId,t,store,extra,locale,session:{id:sessionId,running:session?.running,title},
+          return h(ReadingDock,{key:sessionId,t,desktop,phone,extra,locale,session:{id:sessionId,running:session?.running,blank:session?.blank,title},
             plainStatus:sessionId && t(typeof enabled !== 'boolean' ? 'plainUnavailable' : enabled ? 'plainOn' : 'plainOff'),
             plain:sessionId && {key:sessionId,t,sessionId,enabled,execute},
           });

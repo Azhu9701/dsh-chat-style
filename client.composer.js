@@ -26,6 +26,7 @@ window.__ModuleLoader__.load({
         "composer.historyScopeWorkspace": "当前工作区",
         title:'输入辅助',ai:'AI 智能补全',mode:'智能输入预测',
         hint:'Tab 采纳，Alt + ↑↓ 切换，Esc 忽略。↑↓ 翻历史。',
+        touchHint:'点建议插入草稿，点 ↻ 换一条，点 × 忽略。不会自动发送。',accept:'采纳',cycle:'换一条',dismiss:'忽略',
         notice:'预测会把草稿、本会话近期对话和工具摘要交给所选模型，可能消耗额度。',
         volatile:'本次有效，无法保存到本机。',
       },
@@ -46,6 +47,7 @@ window.__ModuleLoader__.load({
         "composer.historyScopeWorkspace": "Workspace",
         title:'Composer',ai:'AI completion',mode:'Inline prediction',
         hint:'Tab accepts, Alt + ↑↓ cycles, Esc dismisses. ↑↓ recalls history.',
+        touchHint:'Tap to insert, ↻ to cycle, or × to dismiss. Nothing is sent automatically.',accept:'Insert',cycle:'Next suggestion',dismiss:'Dismiss',
         notice:'The selected model receives your draft, recent chat and tool summaries. Usage may incur charges.',
         volatile:'Cannot save this preference on this device.',
       },
@@ -79,7 +81,7 @@ window.__ModuleLoader__.load({
     }
     const labels={off:'composer.modeOff',continue:'composer.modeContinue',all:'composer.modeAll',
       session:'composer.historyScopeSession',workspace:'composer.historyScopeWorkspace'};
-    function Settings({locale,model,inline=false}) {
+    function Settings({locale,model,inline=false,mobile=false}) {
       const settings=useSettings(),t=locale.bind(namespace);
       const choices=(name,title,items)=>h('div',{className:'row',role:'group','aria-label':t(title)},
         h('span',{style:{marginInlineEnd:'auto'}},t(title)),...items.map(id=>h('button',{
@@ -92,7 +94,7 @@ window.__ModuleLoader__.load({
           h('div',{className:'row'},h('span',{style:{marginInlineEnd:'auto'}},t('composer.predictionModel')),
             h(model.PredictionModelPicker,{t,disabled:settings.mode==='off'})),
           choices('scope','composer.historyScope',['session','workspace']),
-          h('small',null,t('hint'),' ',t('notice')),
+          h('small',null,t(mobile?'touchHint':'hint'),' ',t('notice')),
           settings.volatile && h('div',{role:'status'},t('volatile'))));
     }
     // Match only Codex UI's local data format. The source remains read-only.
@@ -187,7 +189,8 @@ window.__ModuleLoader__.load({
       },[ctx,binding,actions,history]);
       return h('span',{ref:anchor,hidden:true});
     }
-    function install(ctx,Overlay,model) {
+    const desktop={get:()=>false,subscribe:()=>()=>{}};
+    function install(ctx,Overlay,model,device=desktop) {
       const workspaces=new Map(),stops=[];
       const reload=()=>{try{publish(readSettings(localStorage));}catch{publish({mode:'off',scope:'session'});}};
       const storage=e=>{if(e.key===null||[preference,oldMode,oldScope].includes(e.key))reload();};
@@ -208,12 +211,13 @@ window.__ModuleLoader__.load({
         return h(GuardedOverlay,{...props,mode,menu,key:JSON.stringify([sessionId,mode,route])});
       }
       function GuardedOverlay(props) {
+        const mobile=useSyncExternalStore(device.subscribe,device.get);
         const open=useSyncExternalStore(props.menu.subscribe,props.menu.getSnapshot).open;
         const blocked=props.useInput(state=>!state||state.phase!=='plain'||!!state.attachmentIds?.length||
           !!state.occurrences?.length||!!state.claim);
         const draftRev=props.useInput(state=>state?.draftRev);
         if(open||blocked)return null;
-        return h(Overlay,{...props,draftRev,t:ctx.locale.bind(namespace)});
+        return h(Overlay,{...props,draftRev,mobile,t:ctx.locale.bind(namespace)});
       }
       const dispose=()=>{for(const stop of stops.splice(0).reverse())if(typeof stop==='function')stop();workspaces.clear();};
       const mount=(name,id,order,view)=>ctx.slots.inject(name,()=>ctx.slots.register({name,id,order},view));

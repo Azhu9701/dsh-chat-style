@@ -309,6 +309,14 @@ window.__ModuleLoader__.load({
       .dcs-inline a{flex:1;min-width:0;color:inherit;text-decoration:none;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .dcs-inline button{font:inherit;color:inherit;cursor:pointer;flex:none;min-width:26px;min-height:28px;border:none;background:transparent;padding:2px 4px;border-radius:5px}
       .dcs-inline button svg{display:block;margin:auto}
+      [data-chat-running]:has(>.dcs-idea-phone){column-gap:4px;flex-wrap:nowrap}
+      [data-chat-running]>.dcs-inline.dcs-idea-phone{gap:0;flex:1 1 0;min-width:0;flex-wrap:nowrap;margin:0;line-height:1.4}
+      [data-chat-running]:has(>.dcs-idea-phone[data-expanded]){flex-wrap:wrap}
+      [data-chat-running]>.dcs-idea-phone[data-expanded]{flex:1 1 100%;flex-wrap:wrap}
+      .dcs-inline.dcs-idea-phone button{min-width:36px;min-height:40px;touch-action:manipulation}
+      .dcs-inline.dcs-idea-phone .idea-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start;padding-inline:0 4px}
+      .dcs-inline .idea-info{flex-basis:100%;overflow-wrap:anywhere;padding-block:4px}
+      .dcs-inline .idea-info a{display:block;text-decoration:underline;padding-block:8px}
       .dcs-inline a:hover,.dcs-inline a:focus-visible,.dcs-saved a:hover{text-decoration:underline;text-underline-offset:3px}
       .dcs-inline button:hover,.dcs-inline button[aria-pressed=true]{background:color-mix(in srgb,currentColor 9%,transparent)}
       .dcs-inline button[aria-pressed]{font-size:17px;line-height:1}.dcs-inline :focus-visible{outline:2px solid currentColor;outline-offset:1px}
@@ -344,10 +352,10 @@ window.__ModuleLoader__.load({
       sync();
       return ()=>observer.disconnect();
     }
-    function Inline({anchor,session,close}) {
+    function Inline({anchor,session,close,mobile}) {
       const [target,setTarget]=useState(null);
       useEffect(()=>watchStatus(anchor.current,session.id,setTarget),[anchor,session.id]);
-      return target && createPortal(h(Carousel,{title:session.title||'',close}),target);
+      return target && createPortal(h(Carousel,{title:session.title||'',close,mobile}),target);
     }
     function mergeQueue(previous,incoming) {
       const result=[],repos=new Set(),texts=new Set();
@@ -358,11 +366,12 @@ window.__ModuleLoader__.load({
       }
       return result;
     }
-    function Carousel({title,close}) {
+    function Carousel({title,close,mobile}) {
       const {items:saved,error}=useSyncExternalStore(subscribe,getSaved);
       const [item,setItem]=useState(null);
       // A late issue is available on the next draw, never swapped under the pointer.
-      const next=()=>{report();setItem(rank(pool,title,item)[0]);};
+      const [expanded,expand]=useState(false);
+      const next=()=>{report();expand(false);setItem(rank(pool,title,item)[0]);};
       const [hover,setHover]=useState(false),[focus,setFocus]=useState(false),[hidden,setHidden]=useState(document.hidden);
       useEffect(()=>{
         const visibility=()=>setHidden(document.hidden);
@@ -375,17 +384,18 @@ window.__ModuleLoader__.load({
         return ()=>{clearTimeout(prefetch);clearTimeout(delay);};
       },[hidden,title,item]);
       useEffect(()=>{
-        if (hidden || hover || focus || !item || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        if (hidden || hover || focus || mobile&&expanded || !item || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const timer=setTimeout(next,18000);
         return ()=>clearTimeout(timer);
-      },[item,hidden,hover,focus,title]);
+      },[item,hidden,hover,focus,title,mobile,expanded]);
       useEffect(()=>{if (item && !hidden) remember(item);},[item,hidden]);
       if (!item) return null;
       const starred=saved.some(x=>repoId(x)===repoId(item));
-      return h('div',{className:'dcs-inline',role:'group','aria-label':'等待时的灵感',onMouseEnter:()=>setHover(true),onMouseLeave:()=>setHover(false),
-        onFocus:()=>setFocus(true),onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false);}},
+      return h('div',{className:mobile?'dcs-inline dcs-idea-phone':'dcs-inline','data-expanded':mobile&&(expanded||error)?'':undefined,role:'group','aria-label':'等待时的灵感',onMouseEnter:()=>setHover(!mobile),onMouseLeave:()=>setHover(false),
+        onFocus:e=>setFocus(!mobile||e.target?.matches?.(':focus-visible')),onBlur:e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus(false);}},
         h('style',null,css),
-        h('a',{...projectLink(item),title:[item.date&&source(item),item.repo,item.summary,item.text].filter(Boolean).join('\n')},
+        mobile?h('button',{className:'idea-title',type:'button','aria-expanded':expanded,onClick:()=>expand(!expanded)},item.repo.split('/')[1]+' · '+item.text):
+          h('a',{...projectLink(item),title:[item.date&&source(item),item.repo,item.summary,item.text].filter(Boolean).join('\n')},
           h('span',null,item.repo.split('/')[1]+'　'),item.text),
         error && h('span',{role:'status'},error),
         h('button',{type:'button','aria-pressed':starred,'aria-label':(starred?'取消收藏 ':'收藏项目 ')+item.repo,
@@ -394,7 +404,9 @@ window.__ModuleLoader__.load({
           h('svg',{width:15,height:15,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.8,
             strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,focusable:'false'},
             h('path',{d:'M20 10a8.25 8.25 0 1 0-.6 6M20 4v6h-6'}))),
-        h('button',{type:'button',onClick:close,'aria-label':'关闭灵感提示',title:'关闭灵感提示，可在阅读面板重新开启'},'×'));
+        h('button',{type:'button',onClick:close,'aria-label':'关闭灵感提示',title:'关闭灵感提示，可在阅读面板重新开启'},'×'),
+        mobile&&expanded&&h('div',{className:'idea-info'},item.text,item.summary&&h('div',null,item.summary),
+          h('small',null,item.date?source(item):'精选项目'),h('a',{...projectLink(item)},item.repo,' ↗')));
     }
     const observers=new Set();
     let preference;
@@ -413,7 +425,7 @@ window.__ModuleLoader__.load({
         catch{return false;}finally{notify();}
       },
     };
-    function Hints({locale,session,open,paused,anchor,view}) {
+    function Hints({locale,session,open,paused,anchor,view,mobile}) {
       const enabled=useSyncExternalStore(ideas.subscribe,ideas.active);
       const language=useSyncExternalStore(fn=>locale.subscribe(fn),()=>locale.getSnapshot().active);
       const toggle=ideas.set;
@@ -422,7 +434,7 @@ window.__ModuleLoader__.load({
       if (open) return h('div',null,h('style',null,css),view!=='settings' && h(Saved),
         h('label',{className:'check'},h('input',{type:'checkbox',role:'switch',checked:enabled,onChange:e=>toggle(e.target.checked)}),
           h('strong',null,'等待时看灵感'),h('span',null,preference===undefined?'在用时旁显示，点 ☆ 收藏项目':'仅本次有效，无法保存到本机。')));
-      return !paused && enabled && session?.running ? h(Inline,{anchor,session,close:()=>toggle(false)}) : null;
+      return !paused && enabled && session?.running ? h(Inline,{anchor,session,mobile,close:()=>toggle(false)}) : null;
     }
     return {install,Hints,ideas,suggestions,words,report,Carousel,Inline,watchStatus,Saved,save,subscribe,getSaved,mergeQueue};
   },
